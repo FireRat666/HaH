@@ -12,6 +12,7 @@ To try it, open <https://hah.firer.at> in Altspace or Banter.
 - Players can rejoin a game in progress and keep their seat
 - If the host leaves, another player takes over as host after a few seconds, so timers and turns keep going
 - Switches itself off when you are far from the table, and back on when you return
+- An (i) button on the panel: who made the game, a link to its guide page, and a Donate button
 
 ## Add it to an Altspace world (snippet)
 

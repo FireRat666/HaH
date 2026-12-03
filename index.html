@@ -114,6 +114,11 @@
       .fire-page pre.diagram { cursor: default; }
       .fire-page pre.diagram::before { content: none; }
       .fire-page footer { text-align: center; }
+      .fire-page .table-wrap { overflow-x: auto; margin-bottom: 1.25rem; }
+      .fire-page table.settings { width: 100%; border-collapse: collapse; font-size: 0.92rem; color: var(--text-secondary); }
+      .fire-page table.settings th, .fire-page table.settings td { text-align: left; vertical-align: top; padding: 0.5rem 0.6rem; border-bottom: 1px solid rgba(255,255,255,0.08); }
+      .fire-page table.settings th { color: var(--text-primary, #fff); }
+      .fire-page table.settings td:first-child code { white-space: nowrap; }
     </style>
     <!-- WEB PAGE HEAD END -->
       <!-- Analytics & Privacy Consent -->
@@ -143,7 +148,7 @@
       <a href="https://jah.firer.at/" class="buttonG buttonss">CAH Card Database</a>
       <a href="https://cah-api.firer.at/" class="buttonG buttonss">CAH REST API</a>
       <a href="https://github.com/FireRat666/HaH" class="buttonW buttonss" target="_blank">GitHub</a>
-      <a href="https://ko-fi.com/FireRat666" class="buttonGY buttonss" target="_blank">Ko-fi</a>
+      <a href="https://firer.at/tip" class="buttonGY buttonss" target="_blank">Donate</a>
     </nav>
 
     <main>
@@ -180,7 +185,7 @@
               <span class="sub">It downloads the snippet and adds it to your world's <code>Assets/WebRoot/index.html</code> for you. After a moment the Inspector shows the title <strong>Holograms Against Humanity</strong> and a list of settings. If nothing happens, click <strong>Refresh from server</strong>.</span></li>
             <li><strong>Save the scene.</strong> Press <kbd>Ctrl</kbd> + <kbd>S</kbd> (Windows / Linux) or <kbd>Cmd</kbd> + <kbd>S</kbd> (Mac).
               <span class="sub">Do this every time you add or remove a snippet. Closing Unity without saving is the main way extra copies of the snippet end up in <code>index.html</code>.</span></li>
-            <li><strong>Place and configure it.</strong> Change the settings in the Inspector, or drag the gizmo handle in the Scene view to move it. All settings are listed on <a href="https://github.com/FireRat666/HaH#settings" target="_blank">GitHub</a>.</li>
+            <li><strong>Place and configure it.</strong> Change the settings in the Inspector, or drag the gizmo handle in the Scene view to move it. Every setting is explained under <a href="#settings">Settings</a> below.</li>
             <li><strong>Upload your world</strong> the same way you always do, then join it in Altspace to play.</li>
           </ol>
           <div class="callout info">
@@ -232,19 +237,64 @@
           <p>Paste this into a Banter space's HTML, or into an Altspace world's <code>Assets/WebRoot/index.html</code> (outside the snippet section). Give each copy its own <code>instance</code> to have more than one game in a space.</p>
           <div class="code-header">Script tag</div>
           <pre><code>&lt;script src=&quot;https://hah.firer.at/hah.js&quot; position=&quot;0 -0.4 -5&quot; instance=&quot;my-private-game&quot;&gt;&lt;/script&gt;</code></pre>
-          <p>All the settings are listed on <a href="https://github.com/FireRat666/HaH#settings" target="_blank">GitHub</a>.</p>
+          <p>For more than one table in a space, give each one its own <code>instance</code>:</p>
+          <div class="code-header">Example</div>
+          <pre><code>&lt;script src=&quot;https://hah.firer.at/hah.js&quot; instance=&quot;table1&quot; position=&quot;-4 0 0&quot;&gt;&lt;/script&gt;
+&lt;script src=&quot;https://hah.firer.at/hah.js&quot; instance=&quot;table2&quot; position=&quot;4 0 0&quot;&gt;&lt;/script&gt;</code></pre>
+          <p>Every setting is explained under <a href="#settings">Settings</a> below.</p>
         </div>
+      </section>
+
+      <section id="settings" class="info-block">
+        <h2>Settings</h2>
+        <p>All settings are optional. In a snippet use the hyphenated name; on a script tag either form works. An empty setting uses the default.</p>
+        <div class="table-wrap"><table class="settings">
+<thead><tr><th>Setting</th><th>Also accepted</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>instance</code></td><td></td><td><code>hah_game</code></td><td>Sync id. Tables with the same id share one game. In a snippet, use <code>room</code> instead.</td></tr>
+<tr><td><code>sound-volume</code></td><td></td><td><code>0.4</code></td><td>Volume of the sound effects, from <code>0</code> to <code>1</code>, heard at full strength near the table. <code>0</code> turns them off.</td></tr>
+<tr><td><code>sound-near</code></td><td></td><td><code>2.5</code></td><td>Distance in metres from the table within which the sounds play at full volume.</td></tr>
+<tr><td><code>sound-far</code></td><td></td><td><code>10</code></td><td>Distance in metres at which the sounds have faded out completely, so people elsewhere in the world aren't disturbed.</td></tr>
+<tr><td><code>cull-distance</code></td><td></td><td><code>20</code></td><td>Metres from the table beyond which the game switches itself off for you, so it costs nothing, and back on when you come within a metre less. The game keeps going meanwhile and is up to date when you return. <code>0</code> keeps it always on.</td></tr>
+<tr><td><code>position</code></td><td></td><td><code>0 0 0</code></td><td>Table position (x y z).</td></tr>
+<tr><td><code>rotation</code></td><td></td><td><code>0 0 0</code></td><td>Table rotation in degrees (x y z).</td></tr>
+<tr><td><code>debug</code></td><td></td><td><code>false</code></td><td><code>true</code> logs extra detail to the console.</td></tr>
+</tbody></table></div>
+        <ul>
+          <li>Each placement is its own game. Its sync id is <code>room</code>, or the placement's own id when <code>room</code> is empty. Give placements the same <code>room</code> to share one game.</li>
+          <li><code>position</code> and <code>rotation</code> are Unity world values.</li>
+          <li>The Scene-view gizmo shows the table footprint.</li>
+        </ul>
       </section>
 
       <section class="info-block">
         <h2>Features</h2>
-        <ul><li>More than 70 official and unofficial packs from the <a href="https://jah.firer.at/">JSON Against Humanity card database &amp; spreadsheet</a> (also available via the <a href="https://cah-api.firer.at/">CAH Serverless API</a>), chosen by the host in game</li><li>Players can rejoin a game in progress and keep their seat</li><li>If the host leaves, another player takes over as host after a few seconds, so timers and turns keep going</li><li>Switches itself off when you are far from the table, and back on when you return</li></ul>
+        <ul>
+          <li>More than 70 official and unofficial packs, chosen by the host in game</li>
+          <li>Players can rejoin a game in progress and keep their seat</li>
+          <li>If the host leaves, another player takes over as host after a few seconds, so timers and turns keep going</li>
+          <li>Switches itself off when you are far from the table, and back on when you return</li>
+          <li>An <strong>(i)</strong> button on the panel: who made the game, this guide, and a Donate button</li>
+          <li>No server: everything syncs through the space's shared state</li>
+        </ul>
       </section>
 
       <section class="info-block">
         <h2>How to play</h2>
         <p>The game starts with the CAH Base Set. The host (or anyone who claims host in an empty room) can change it:</p>
-<ol><li>Click <strong>DECK OPTIONS</strong> on the centre hub.</li><li>Click packs to turn them on or off (green is on).</li><li>Click <strong>SAVE DECKS</strong>.</li><li>Click <strong>START ROUND</strong>.</li></ol>
+<ol>
+          <li>Click <strong>DECK OPTIONS</strong> on the centre hub.</li>
+          <li>Click packs to turn them on or off (green is on).</li>
+          <li>Click <strong>SAVE DECKS</strong>.</li>
+          <li>Click <strong>START ROUND</strong>.</li>
+          <li>The <strong>(i)</strong> button shows who made the game, opens this guide in your menu browser, and has a Donate button.</li>
+        </ol>
+      </section>
+
+      <section class="info-block">
+        <h2>Made by FireRat</h2>
+        <p>Holograms Against Humanity is free to play and free to put in your world. If you enjoy it, you can support more games like it: the <strong>Donate</strong> button in the game's <strong>(i)</strong> panel opens the donate panel in front of you, or go to <a href="https://firer.at/tip">firer.at/tip</a>.</p>
+        <p>The code is open source on <a href="https://github.com/FireRat666/HaH" target="_blank">GitHub</a>, but you don't need anything from there to use the game.</p>
       </section>
     </main>
 
