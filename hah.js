@@ -133,9 +133,12 @@
     // be minutes or hours apart. So a stored timestamp is never compared with this device's clock:
     // it's treated as a marker, and its age is counted from when this device first saw it.
     const firstSeen = new Map();
-    function ageOf(ts) {
-        if (!firstSeen.has(ts)) firstSeen.set(ts, Date.now());
-        return Date.now() - firstSeen.get(ts);
+    // `event` names what the timestamp belongs to (a host's tenure, a player's timer), so a new
+    // event gets a fresh age even if its timestamp matches an earlier one.
+    function ageOf(ts, event = '') {
+        const key = `${event}|${ts}`;
+        if (!firstSeen.has(key)) firstSeen.set(key, Date.now());
+        return Date.now() - firstSeen.get(key);
     }
 
     // --- Inactivity timers ---
@@ -180,10 +183,7 @@
         const seated = Object.keys((state && state.players) || {}).filter(uid => users[uid]).sort();
         // Local timers: when this host started, and since when they've been sitting out.
         if (!game._hostWatch || game._hostWatch.uid !== host) game._hostWatch = { uid: host, since: now };
-        if (state && state.hostSince) ageOf(state.hostSince); // start its age on this device's clock (see hostChangeAge)
-        // The host's tenure in the state this device loaded at startup (null if it had no host): only
-        // that one predates this device, so only it may use the writer's clock (see hostChangeAge).
-        if (game._initialHostSince === undefined && game.readyTime) game._initialHostSince = (host && state && state.hostSince) || null;
+        if (state && state.hostSince) ageOf(state.hostSince, `host:${host}`); // start its age on this device's clock (see hostChangeAge)
         const out = !!host && seated.length > 0 && !seated.includes(host) && !isStaff(host);
         if (!out) game._hostOut = null;
         else if (!game._hostOut || game._hostOut.uid !== host) game._hostOut = { uid: host, since: now };
@@ -608,6 +608,9 @@
                 this.log("Error parsing state:", err);
                 return;
             }
+            // The host tenure in the first state this device reads (none, if it has no host): only that
+            // one predates this device, so only it may use the writer's clock (see hostChangeAge).
+            if (this._initialHostSince === undefined) this._initialHostSince = (newState && newState.currentHostUid && newState.hostSince) || null;
 
             if (!newState) {
                 if (!this.gameState) {
@@ -615,7 +618,7 @@
                 }
                 this.playersInitiallyLoaded = {}; // Clear if state is reset
             } else {
-                if (newState.hostSince) ageOf(newState.hostSince); // start its age on this device's clock (see hostChangeAge)
+                if (newState.hostSince) ageOf(newState.hostSince, `host:${newState.currentHostUid}`); // start its age on this device's clock (see hostChangeAge)
                 // Check for sound to play
                 const oldSound = this.gameState ? this.gameState.lastSound : null;
                 if (newState.lastSound && (!oldSound || newState.lastSound.ts !== oldSound.ts)) {
@@ -849,7 +852,7 @@
         // States saved before hostSince existed fall back to when this client saw the host.
         hostChangeAge(state, host) {
             if (!state.hostSince) return this._hostWatch && this._hostWatch.uid === host ? Date.now() - this._hostWatch.since : Infinity;
-            const seen = ageOf(state.hostSince);
+            const seen = ageOf(state.hostSince, `host:${host}`);
             return state.hostSince === this._initialHostSince ? Math.max(seen, Date.now() - state.hostSince) : seen;
         }
 
@@ -1167,6 +1170,7 @@
             state.showBlack = false;
             state.winner = null;
             state.winnerTime = 0; // Reset winner time
+            state.seatTakeovers = {};
             state.currentPreviewResponse = 0;
             state.round++;
 
@@ -1358,6 +1362,8 @@
                             };
                             delete players[userId].ai;
                             if (state.czar === aiId) state.czar = userId;
+                            // A Czar may still be confirming this AI's cards as the winner: remember who took the seat.
+                            state.seatTakeovers = { ...(state.seatTakeovers || {}), [aiId]: userId };
                             // The AI's timers don't carry over: start the human's for whatever they
                             // have to do now (reveal, answer or judge), and none if it's done.
                             const human = players[userId];
@@ -1527,7 +1533,8 @@
 
                 case "choose-winner":
                     if (state.czar === userId && !state.winner) {
-                        const winnerPlayer = players[data];
+                        const takenBy = !players[data] && state.seatTakeovers ? state.seatTakeovers[data] : null;
+                        const winnerPlayer = players[data] || (takenBy ? players[takenBy] : null);
                         if (winnerPlayer) {
                             winnerPlayer.trophies++;
                             state.winner = { ...winnerPlayer }; // Copy for display
