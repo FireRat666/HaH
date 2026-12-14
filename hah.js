@@ -181,9 +181,9 @@
         // Local timers: when this host started, and since when they've been sitting out.
         if (!game._hostWatch || game._hostWatch.uid !== host) game._hostWatch = { uid: host, since: now };
         if (state && state.hostSince) ageOf(state.hostSince); // start its age on this device's clock (see hostChangeAge)
-        // The host's tenure in the first saved state this device loaded (one with a host): only that
-        // one predates this device, so only it may use the writer's clock (see hostChangeAge).
-        if (game._initialHostSince === undefined && host) game._initialHostSince = (state && state.hostSince) || null;
+        // The host's tenure in the state this device loaded at startup (null if it had no host): only
+        // that one predates this device, so only it may use the writer's clock (see hostChangeAge).
+        if (game._initialHostSince === undefined && game.readyTime) game._initialHostSince = (host && state && state.hostSince) || null;
         const out = !!host && seated.length > 0 && !seated.includes(host) && !isStaff(host);
         if (!out) game._hostOut = null;
         else if (!game._hostOut || game._hostOut.uid !== host) game._hostOut = { uid: host, since: now };
@@ -200,6 +200,9 @@
             const loadedAt = game.readyTime || now;
             if (now - game._hostGone.since < HOST_GRACE_MS || now - loadedAt < HOST_GRACE_MS) return host;
         }
+        // No host saved yet: nobody is elected in the first HOST_GRACE_MS after loading either, while
+        // the user list and the saved state fill in.
+        if (!host && (!game.readyTime || now - game.readyTime < HOST_GRACE_MS)) return null;
         return seated[0] || Object.keys(users).sort()[0] || null;
     }
 
@@ -787,9 +790,16 @@
         // The host button: CLAIM HOST for others; for the host, GIVE UP HOST opens the host role so
         // anyone can take it at once (no cooldown), and KEEP HOST closes it again. The host keeps
         // running the game until someone takes over, so nothing stalls.
+        // The saved host, not just the client hostFor elects: a newly elected client hasn't taken over
+        // the role (or its open/closed setting) until it has saved itself as host.
+        isSavedHost() {
+            const state = this.gameState || {};
+            return !!scene.localUser && state.currentHostUid !== undefined && state.currentHostUid !== null &&
+                String(state.currentHostUid) === String(scene.localUser.uid);
+        }
         onHostButton(button) {
             const state = this.gameState || {};
-            if (this.isHost()) {
+            if (this.isSavedHost()) {
                 this.setHostOpen(!state.hostOpen);
             } else if (state.hostOpen || this.mayClaimHost(button)) {
                 this.takeHost();
@@ -799,7 +809,7 @@
         updateHostButton(button) {
             if (!button || Date.now() < (this._hostBtnMsgUntil || 0)) return;
             const open = !!(this.gameState && this.gameState.hostOpen);
-            const text = this.isHost() ? (open ? "KEEP HOST" : "GIVE UP HOST") : (open ? "TAKE HOST" : "CLAIM HOST");
+            const text = this.isSavedHost() ? (open ? "KEEP HOST" : "GIVE UP HOST") : (open ? "TAKE HOST" : "CLAIM HOST");
             if (button.text !== text) button.text = text;
         }
         takeHost() {
@@ -809,17 +819,21 @@
             this.sendAction("set-host-open", { open });
         }
 
-        mayClaimHost(button) {
+        // Why `uid` may not claim host in `state` (null: they may). Used for the button and again for
+        // each write of the claim, against the state that write is built on.
+        claimBlockReason(state, uid) {
             const users = scene.users || {};
-            const state = this.gameState || {};
             const host = state.currentHostUid;
-            const me = scene.localUser && String(scene.localUser.uid);
-            if (isStaff(me) || !host || !users[host] || state.hostOpen) return true;
+            const me = uid && String(uid);
+            if (isStaff(me) || !host || !users[host] || state.hostOpen) return null;
             const players = state.players || {};
-            let reason = null;
-            if (this.hostChangeAge(state, host) < HOST_CLAIM_COOLDOWN_MS) reason = "HOST JUST CHANGED";
-            else if (players[host]) reason = "HOST IS PLAYING";
-            else if (!players[me]) reason = "JOIN FIRST";
+            if (this.hostChangeAge(state, host) < HOST_CLAIM_COOLDOWN_MS) return "HOST JUST CHANGED";
+            if (players[host]) return "HOST IS PLAYING";
+            if (!players[me]) return "JOIN FIRST";
+            return null;
+        }
+        mayClaimHost(button) {
+            const reason = this.claimBlockReason(this.gameState || {}, scene.localUser && scene.localUser.uid);
             if (!reason) return true;
             if (button) {
                 button.text = reason;
@@ -1277,7 +1291,9 @@
 
             switch (action) {
                 case "claim-host":
-                    if (state.currentHostUid !== userId) state.hostSince = Date.now();
+                    if (state.currentHostUid === userId) break;
+                    if (this.claimBlockReason(state, userId)) return null; // no longer allowed in this state
+                    state.hostSince = Date.now();
                     state.currentHostUid = userId;
                     state.hostOpen = false;
                     break;
