@@ -181,6 +181,9 @@
         // Local timers: when this host started, and since when they've been sitting out.
         if (!game._hostWatch || game._hostWatch.uid !== host) game._hostWatch = { uid: host, since: now };
         if (state && state.hostSince) ageOf(state.hostSince); // start its age on this device's clock (see hostChangeAge)
+        // The host's tenure in the first saved state this device loaded (one with a host): only that
+        // one predates this device, so only it may use the writer's clock (see hostChangeAge).
+        if (game._initialHostSince === undefined && host) game._initialHostSince = (state && state.hostSince) || null;
         const out = !!host && seated.length > 0 && !seated.includes(host) && !isStaff(host);
         if (!out) game._hostOut = null;
         else if (!game._hostOut || game._hostOut.uid !== host) game._hostOut = { uid: host, since: now };
@@ -827,14 +830,13 @@
         }
 
         // How long ago the host changed. Players' clocks can disagree, so it is counted on this device's
-        // clock from when this device saw the change. Only a change that was already there when this
-        // device loaded (a reload) uses hostSince, the writer's clock, as there is nothing else to go by.
+        // clock from when this device saw the change. Only the host change that was already there when
+        // this device loaded (a reload) uses hostSince, the writer's clock, as there is nothing else to go by.
         // States saved before hostSince existed fall back to when this client saw the host.
         hostChangeAge(state, host) {
             if (!state.hostSince) return this._hostWatch && this._hostWatch.uid === host ? Date.now() - this._hostWatch.since : Infinity;
             const seen = ageOf(state.hostSince);
-            const seenAtLoad = this.readyTime && Date.now() - seen <= this.readyTime + HOST_GRACE_MS;
-            return seenAtLoad ? Math.max(seen, Date.now() - state.hostSince) : seen;
+            return state.hostSince === this._initialHostSince ? Math.max(seen, Date.now() - state.hostSince) : seen;
         }
 
         isHost() {
