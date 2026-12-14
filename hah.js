@@ -185,7 +185,10 @@
         else if (!game._hostOut || game._hostOut.uid !== host) game._hostOut = { uid: host, since: now };
         if (host && users[host]) {
             game._hostGone = null;
-            if (game._hostOut && now - game._hostOut.since >= HOST_AWAY_MS) return seated[0];
+            // The host keeps running the game until the replacement has saved itself as host, so
+            // there is never a gap with nobody hosting while the clients' timers disagree.
+            const local = scene.localUser && String(scene.localUser.uid);
+            if (game._hostOut && now - game._hostOut.since >= HOST_AWAY_MS && local !== String(host)) return seated[0];
             return host;
         }
         if (host) {
@@ -796,7 +799,11 @@
             if (isStaff(me) || !host || !users[host] || state.hostOpen) return true;
             const players = state.players || {};
             let reason = null;
-            if (this._hostWatch && this._hostWatch.uid === host && Date.now() - this._hostWatch.since < HOST_CLAIM_COOLDOWN_MS) reason = "HOST JUST CHANGED";
+            // hostSince is saved with the state when the host changes, so a reload doesn't restart the
+            // cooldown. States saved before it existed fall back to when this client saw the change.
+            const sinceChange = state.hostSince ? Date.now() - state.hostSince
+                : (this._hostWatch && this._hostWatch.uid === host ? Date.now() - this._hostWatch.since : Infinity);
+            if (sinceChange < HOST_CLAIM_COOLDOWN_MS) reason = "HOST JUST CHANGED";
             else if (players[host]) reason = "HOST IS PLAYING";
             else if (!players[me]) reason = "JOIN FIRST";
             if (!reason) return true;
@@ -862,6 +869,15 @@
                 const numReq = state.currentBlackCard.numResponses || 1;
                 for (const p of Object.values(state.players)) {
                     if (!isAIId(p._id) || p._id === state.czar || (p.selected && p.selected.length)) continue;
+                    if (p.cards && p.cards.length > 0 && p.cards.length < numReq) {
+                        // Too few cards left to answer (the white deck ran out): it would hold up the
+                        // round forever, so it leaves the game the way a kicked player does.
+                        state = this.applyGameLogic(state, "leave-game", p._id, p.name, {}) || state;
+                        if (state.leftPlayers) delete state.leftPlayers[p._id];
+                        changed = true;
+                        if (!state.isStarted || !state.showBlack) break; // too few players left, or a new round began
+                        continue;
+                    }
                     if (!p.cards || p.cards.length < numReq || !due(`${p._id}:play`, 3000, 9000)) continue;
                     const hand = [...p.cards];
                     const pick = [];
@@ -1016,6 +1032,7 @@
             if (this.gameState.currentHostUid !== scene.localUser.uid) {
                 this.log(`Taking over as host from ${this.gameState.currentHostUid || 'nobody'}.`);
                 patch.currentHostUid = scene.localUser.uid;
+                patch.hostSince = Date.now();
                 patch.hostOpen = false;
                 changed = true;
             }
@@ -1221,6 +1238,7 @@
 
             switch (action) {
                 case "claim-host":
+                    if (state.currentHostUid !== userId) state.hostSince = Date.now();
                     state.currentHostUid = userId;
                     state.hostOpen = false;
                     break;
@@ -1281,6 +1299,17 @@
                             };
                             delete players[userId].ai;
                             if (state.czar === aiId) state.czar = userId;
+                            // The AI's timers don't carry over: start the human's for whatever they
+                            // have to do now (reveal, answer or judge), and none if it's done.
+                            const human = players[userId];
+                            clearKickTimer(human);
+                            const live = state.isStarted && !state.winner;
+                            if (live && state.czar === userId) {
+                                if (!state.showBlack) startKickTimer(human);
+                                else this.startJudgingIfAllIn(state);
+                            } else if (live && state.showBlack && human.cards && human.cards.length > 0 && !(human.selected && human.selected.length)) {
+                                startKickTimer(human);
+                            }
                             this.log(`${userName} took ${ai.name}'s seat.`);
                             this.triggerSound(state, "join");
                         }
@@ -2490,7 +2519,7 @@
             this.ui.joinBtn.SetStyles({ display: isPlaying ? 'none' : 'flex' });
             this.ui.leaveBtn.SetStyles({ display: isPlaying ? 'flex' : 'none' });
             this.ui.creditLabel.SetStyles({ display: isPlaying ? 'none' : 'flex' });
-            this.ui.claimHostBtn.SetStyles({ display: isHost ? 'none' : 'flex' });
+            this.ui.claimHostBtn.SetStyles({ display: 'flex' }); // CLAIM/TAKE HOST for others, GIVE UP/KEEP HOST for the host
 
             const numPlayers = Object.keys(players).length;
             const numAI = Object.keys(players).filter(isAIId).length;
