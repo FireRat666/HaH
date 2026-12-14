@@ -610,7 +610,7 @@
             }
             // The host tenure in the first state this device reads (none, if it has no host): only that
             // one predates this device, so only it may use the writer's clock (see hostChangeAge).
-            if (this._initialHostSince === undefined) this._initialHostSince = (newState && newState.currentHostUid && newState.hostSince) || null;
+            if (this._initialHostSince === undefined) this._initialHostSince = (newState && newState.currentHostUid && newState.hostSince) ? `${newState.currentHostUid}|${newState.hostSince}` : null;
 
             if (!newState) {
                 if (!this.gameState) {
@@ -853,7 +853,8 @@
         hostChangeAge(state, host) {
             if (!state.hostSince) return this._hostWatch && this._hostWatch.uid === host ? Date.now() - this._hostWatch.since : Infinity;
             const seen = ageOf(state.hostSince, `host:${host}`);
-            return state.hostSince === this._initialHostSince ? Math.max(seen, Date.now() - state.hostSince) : seen;
+            // The same tenure as at load: the same host and the same hostSince.
+            return `${host}|${state.hostSince}` === this._initialHostSince ? Math.max(seen, Date.now() - state.hostSince) : seen;
         }
 
         isHost() {
@@ -1533,8 +1534,15 @@
 
                 case "choose-winner":
                     if (state.czar === userId && !state.winner) {
-                        const takenBy = !players[data] && state.seatTakeovers ? state.seatTakeovers[data] : null;
-                        const winnerPlayer = players[data] || (takenBy ? players[takenBy] : null);
+                        // { id, round, cards } from a person's confirmation (an AI Czar sends just the id): the
+                        // pick only counts in the round it was made, for the answer that was shown.
+                        const pick = data && typeof data === 'object' ? data : { id: data };
+                        const takenBy = !players[pick.id] && state.seatTakeovers ? state.seatTakeovers[pick.id] : null;
+                        let winnerPlayer = players[pick.id] || (takenBy ? players[takenBy] : null);
+                        if (winnerPlayer && pick.round !== undefined) {
+                            const held = (winnerPlayer.selected || []).map(c => c && c._id).join('|');
+                            if (pick.round !== this.roundKey(state) || held !== (pick.cards || []).join('|')) winnerPlayer = null;
+                        }
                         if (winnerPlayer) {
                             winnerPlayer.trophies++;
                             state.winner = { ...winnerPlayer }; // Copy for display
@@ -1542,6 +1550,8 @@
                              
                             // Czar acted, clear timer
                             if (player) clearKickTimer(player);
+                        } else {
+                            return null; // that answer is gone (or the round moved on): nothing to save
                         }
                         this.triggerSound(state, "win");
                     }
@@ -2173,7 +2183,10 @@
                     .sort((a, b) => a._id.localeCompare(b._id));
                 const activeResponse = responders[this.gameState.currentPreviewResponse || 0];
                 if (activeResponse) {
-                    this.confirm(`Crown this card(s) the winner?`, () => this.sendAction("choose-winner", activeResponse._id), activeResponse.selected);
+                    this.confirm(`Crown this card(s) the winner?`, () => this.sendAction("choose-winner", {
+                        id: activeResponse._id, round: this.roundKey(this.gameState),
+                        cards: (activeResponse.selected || []).map(c => c && c._id)
+                    }), activeResponse.selected);
                 }
             }, '15px');
             this.ui.czarNextBtn = await createBtn(czarControlsRow, "NEXT", "#555", () => {
@@ -2643,7 +2656,9 @@
             
             if (this.gameState.winner) {
                 const winnerId = (this.gameState.winner && typeof this.gameState.winner === 'object') ? this.gameState.winner._id : this.gameState.winner;
-                const winnerPlayer = Object.values(players).find(p => p._id === winnerId);
+                // The copy saved with the win, so it still shows if that seat has changed hands since.
+                const saved = this.gameState.winner;
+                const winnerPlayer = (typeof saved === 'object' && saved.selected) ? saved : Object.values(players).find(p => p._id === winnerId);
                 this.ui.winnerLabel.text = `WINNER: ${winnerPlayer?.name || "???"}`;
                 this.ui.winnerLabel.SetStyles({ display: 'flex' });
                 this.ui.czarResponsesRow.SetStyles({ display: 'flex' });
