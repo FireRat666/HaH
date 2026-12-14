@@ -608,6 +608,7 @@
                 }
                 this.playersInitiallyLoaded = {}; // Clear if state is reset
             } else {
+                if (newState.hostSince) ageOf(newState.hostSince); // start its age on this device's clock (see hostChangeAge)
                 // Check for sound to play
                 const oldSound = this.gameState ? this.gameState.lastSound : null;
                 if (newState.lastSound && (!oldSound || newState.lastSound.ts !== oldSound.ts)) {
@@ -699,6 +700,15 @@
             this.updateUI();
         }
 
+        // AI seat requests already applied, kept in the state (the last 10), so a retried request is
+        // recognised even when another write has replaced lastAction since.
+        aiRequestDone(state, data) {
+            return !!(data && data.req && (state.aiRequests || []).includes(data.req));
+        }
+        noteAIRequest(state, data) {
+            if (data && data.req) state.aiRequests = [...(state.aiRequests || []).slice(-9), data.req];
+        }
+
         async sendAction(action, data = {}, senderUid = null) {
             if (!scene?.localUser || !scene?.spaceState) return false;
             
@@ -717,6 +727,10 @@
                 // Check if our action is already there (e.g. from a successful previous attempt that we thought failed).
                 // For a card submission, trust the player's selected cards rather than lastAction: lastAction can
                 // match even though the cards never landed in our slot.
+                if ((action === "add-ai" || action === "remove-ai") && this.aiRequestDone(state, data)) {
+                    this.sync(); // this request already landed
+                    return true;
+                }
                 if (action === "choose-cards") {
                     const me = state.players?.[localUid];
                     if (me && me.selected && me.selected.length) {
@@ -799,11 +813,7 @@
             if (isStaff(me) || !host || !users[host] || state.hostOpen) return true;
             const players = state.players || {};
             let reason = null;
-            // hostSince is saved with the state when the host changes, so a reload doesn't restart the
-            // cooldown. States saved before it existed fall back to when this client saw the change.
-            const sinceChange = state.hostSince ? Date.now() - state.hostSince
-                : (this._hostWatch && this._hostWatch.uid === host ? Date.now() - this._hostWatch.since : Infinity);
-            if (sinceChange < HOST_CLAIM_COOLDOWN_MS) reason = "HOST JUST CHANGED";
+            if (this.hostChangeAge(state, host) < HOST_CLAIM_COOLDOWN_MS) reason = "HOST JUST CHANGED";
             else if (players[host]) reason = "HOST IS PLAYING";
             else if (!players[me]) reason = "JOIN FIRST";
             if (!reason) return true;
@@ -813,6 +823,17 @@
                 setTimeout(() => this.updateHostButton(button), 2100);
             }
             return false;
+        }
+
+        // How long ago the host changed. Players' clocks can disagree, so it is counted on this device's
+        // clock from when this device saw the change. Only a change that was already there when this
+        // device loaded (a reload) uses hostSince, the writer's clock, as there is nothing else to go by.
+        // States saved before hostSince existed fall back to when this client saw the host.
+        hostChangeAge(state, host) {
+            if (!state.hostSince) return this._hostWatch && this._hostWatch.uid === host ? Date.now() - this._hostWatch.since : Infinity;
+            const seen = ageOf(state.hostSince);
+            const seenAtLoad = this.readyTime && Date.now() - seen <= this.readyTime + HOST_GRACE_MS;
+            return seenAtLoad ? Math.max(seen, Date.now() - state.hostSince) : seen;
         }
 
         isHost() {
@@ -1037,7 +1058,11 @@
                 changed = true;
             }
 
-            // 2. Player Removal (Inactivity/Disconnect)
+            // 2. Cards players put in their own keys go in first, so an answer that arrived in time
+            // clears its player's inactivity timer before the removal check below.
+            if (this.mergeSubmissions(this.gameState)) changed = true;
+
+            // 3. Player Removal (Inactivity/Disconnect)
             const playerIds = Object.keys(this.gameState.players);
             playerIds.forEach(uid => {
                 const p = this.gameState.players[uid];
@@ -1083,9 +1108,20 @@
                 }
             }
 
-            // 4. Cards players put in their own keys, and the AI players' moves
-            if (this.mergeSubmissions(this.gameState)) changed = true;
+            // 4. The AI players' moves
             if (this.driveAI(this.gameState)) changed = true;
+
+            // 5. Nobody but the Czar has cards to answer with (the white deck ran out): the round can
+            // never finish, so stop the game and go back to the lobby (and deck selection).
+            const g = this.gameState;
+            if (g.isStarted && !g.winner && g.currentBlackCard && !Object.values(g.players).some(p => p._id !== g.czar &&
+                ((p.cards && p.cards.length > 0) || (p.selected && p.selected.length > 0)))) {
+                this.log("Nobody can answer this round (no cards left): stopping the game.");
+                g.isStarted = false;
+                g.winner = null;
+                g.czar = null;
+                changed = true;
+            }
 
             if (changed) {
                 this.updateState(patch);
@@ -1257,7 +1293,8 @@
                     break;
 
                 case "add-ai":
-                    if (this.isHost() && Object.keys(players).length < MAX_PLAYERS) {
+                    if (this.isHost() && Object.keys(players).length < MAX_PLAYERS && !this.aiRequestDone(state, data)) {
+                        this.noteAIRequest(state, data);
                         const taken = new Set(Object.values(players).map(p => p.name));
                         let n = 1;
                         while (taken.has(`AI ${n}`)) n++;
@@ -1275,10 +1312,13 @@
                     break;
 
                 case "remove-ai": {
-                    // The AI given in data, else the last one added
+                    // The AI named in the request (chosen when the button was pressed; nothing if it has
+                    // gone since, so a retry can't remove a second one), else the last one added.
                     const ais = Object.keys(players).filter(isAIId);
-                    const aiId = ais.includes(data) ? data : ais[ais.length - 1];
-                    if (this.isHost() && aiId) {
+                    const target = data && typeof data === 'object' ? data.target : data;
+                    const aiId = target ? (ais.includes(target) ? target : null) : ais[ais.length - 1];
+                    if (this.isHost() && aiId && !this.aiRequestDone(state, data)) {
+                        this.noteAIRequest(state, data);
                         state = this.applyGameLogic(state, "leave-game", aiId, players[aiId].name, {}) || state;
                         if (state.leftPlayers) delete state.leftPlayers[aiId];
                     }
@@ -1963,8 +2003,13 @@
             this.ui.joinBtn = await createBtn(buttonsRow, "JOIN GAME", "#2196F3", () => this.sendAction("join-game"), '20px');
             this.ui.dealBtn = await createBtn(buttonsRow, "START ROUND", "#4CAF50", () => this.sendAction("start-game"), '20px');
             this.ui.deckOptionsBtn = await createBtn(buttonsRow, "DECK OPTIONS", "#FF9800", () => this.openDeckOptionsUI(), '20px');
-            this.ui.addAIBtn = await createBtn(buttonsRow, "+ AI", "#6a1b9a", () => this.sendAction("add-ai", { at: Date.now() }), '20px'); // unique data: repeated clicks aren't taken for one already done
-            this.ui.removeAIBtn = await createBtn(buttonsRow, "- AI", "#4a148c", () => this.sendAction("remove-ai", { at: Date.now() }), '20px');
+            // Each press is one request with its own id, so a retry of it can change at most one seat.
+            const aiReq = () => Math.random().toString(36).slice(2, 10);
+            this.ui.addAIBtn = await createBtn(buttonsRow, "+ AI", "#6a1b9a", () => this.sendAction("add-ai", { req: aiReq() }), '20px');
+            this.ui.removeAIBtn = await createBtn(buttonsRow, "- AI", "#4a148c", () => {
+                const ais = Object.keys((this.gameState && this.gameState.players) || {}).filter(isAIId);
+                if (ais.length) this.sendAction("remove-ai", { req: aiReq(), target: ais[ais.length - 1] });
+            }, '20px');
             this.ui.leaveBtn = await createBtn(buttonsRow, "LEAVE GAME", "#F44336", () => this.confirm("Leave game?", () => this.sendAction("leave-game"), null, this._localHandSlice), '20px');
             this.ui.claimHostBtn = await createBtn(buttonsRow, "CLAIM HOST", "#9C27B0", () => this.onHostButton(this.ui.claimHostBtn), '20px');
             this.ui.muteBtn = await createBtn(buttonsRow, "🔊", "#607D8B", () => {
