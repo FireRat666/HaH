@@ -184,7 +184,8 @@
         // Local timers: when this host started, and since when they've been sitting out.
         if (!game._hostWatch || game._hostWatch.uid !== host) game._hostWatch = { uid: host, since: now };
         if (state && state.hostSince) ageOf(state.hostSince, `host:${host}`); // start its age on this device's clock (see hostChangeAge)
-        const out = !!host && seated.length > 0 && !seated.includes(host) && !isStaff(host);
+        // Only time sitting out while a game is on counts (not lobby time).
+        const out = !!host && !!(state && state.isStarted) && seated.length > 0 && !seated.includes(host) && !isStaff(host);
         if (!out) game._hostOut = null;
         else if (!game._hostOut || game._hostOut.uid !== host) game._hostOut = { uid: host, since: now };
         if (host && users[host]) {
@@ -1317,7 +1318,10 @@
                     break;
 
                 case "add-ai":
-                    if (this.isHost() && Object.keys(players).length < MAX_PLAYERS && !this.aiRequestDone(state, data)) {
+                    // Only the saved host (in the state being changed), and only if a seat is free. Anything
+                    // else changes nothing, so nothing is saved (sendAction treats null as not done).
+                    if (String(userId) !== String(state.currentHostUid) || Object.keys(players).length >= MAX_PLAYERS || this.aiRequestDone(state, data)) return null;
+                    {
                         this.noteAIRequest(state, data);
                         const taken = new Set(Object.values(players).map(p => p.name));
                         let n = 1;
@@ -1341,7 +1345,8 @@
                     const ais = Object.keys(players).filter(isAIId);
                     const target = data && typeof data === 'object' ? data.target : data;
                     const aiId = target ? (ais.includes(target) ? target : null) : ais[ais.length - 1];
-                    if (this.isHost() && aiId && !this.aiRequestDone(state, data)) {
+                    if (String(userId) !== String(state.currentHostUid) || !aiId || this.aiRequestDone(state, data)) return null;
+                    {
                         this.noteAIRequest(state, data);
                         state = this.applyGameLogic(state, "leave-game", aiId, players[aiId].name, {}) || state;
                         if (state.leftPlayers) delete state.leftPlayers[aiId];
@@ -2183,10 +2188,12 @@
                     .sort((a, b) => a._id.localeCompare(b._id));
                 const activeResponse = responders[this.gameState.currentPreviewResponse || 0];
                 if (activeResponse) {
-                    this.confirm(`Crown this card(s) the winner?`, () => this.sendAction("choose-winner", {
+                    // Taken now, when the answer is shown: confirming later in another round won't count.
+                    const pick = {
                         id: activeResponse._id, round: this.roundKey(this.gameState),
                         cards: (activeResponse.selected || []).map(c => c && c._id)
-                    }), activeResponse.selected);
+                    };
+                    this.confirm(`Crown this card(s) the winner?`, () => this.sendAction("choose-winner", pick), activeResponse.selected);
                 }
             }, '15px');
             this.ui.czarNextBtn = await createBtn(czarControlsRow, "NEXT", "#555", () => {
@@ -2607,8 +2614,8 @@
 
             const numPlayers = Object.keys(players).length;
             const numAI = Object.keys(players).filter(isAIId).length;
-            this.ui.addAIBtn.SetStyles({ display: isHost && numPlayers < MAX_PLAYERS ? 'flex' : 'none' });
-            this.ui.removeAIBtn.SetStyles({ display: isHost && numAI > 0 ? 'flex' : 'none' });
+            this.ui.addAIBtn.SetStyles({ display: this.isSavedHost() && numPlayers < MAX_PLAYERS ? 'flex' : 'none' });
+            this.ui.removeAIBtn.SetStyles({ display: this.isSavedHost() && numAI > 0 ? 'flex' : 'none' });
             const minPlayers = 3;
             
             if (!this.gameState.isStarted) {
