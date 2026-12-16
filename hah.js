@@ -748,7 +748,10 @@
                         this.sync();
                         return true;
                     }
-                } else if (state.lastAction && state.lastAction.userId === localUid && state.lastAction.action === action && JSON.stringify(packCards(state.lastAction.data)) === JSON.stringify(packCards(data))) {
+                } else if (state.lastAction && state.lastAction.userId === localUid && state.lastAction.action === action && JSON.stringify(packCards(state.lastAction.data)) === JSON.stringify(packCards(data)) &&
+                    // An older GIVE UP / KEEP HOST can still be lastAction after the host or hostOpen changed: only
+                    // a duplicate if the state still shows it.
+                    (action !== "set-host-open" || (String(state.currentHostUid) === String(localUid) && !!state.hostOpen === !!(data && data.open)))) {
                     // Action already reflected, no need to retry
                     this.sync();
                     return true;
