@@ -21,9 +21,18 @@
     // --- AI players ---
     // The host can add AI players (ids starting "ai-"). The host plays for them: an AI responder
     // submits random cards a few seconds after the black card is shown, and an AI Czar shows the
-    // card and then picks a random answer. When the table is full and a person joins, they take an
-    // AI's seat (its hand, its place, and its Czar turn if it has one).
+    // card, then steps through every answer so everyone can read them, then the people at the table
+    // vote for the winner (a random pick only if no person is playing). When the table is full and a
+    // person joins, they take an AI's seat (its hand, its place, and its Czar turn if it has one).
     const AI_PREFIX = 'ai-';
+    // AI Czar: reading time for each answer (more for cards that take more answers).
+    const AI_READ_SECONDS = 5;
+    const AI_READ_SECONDS_PER_EXTRA_CARD = 1.5;
+    // Then the vote: this long, plus a little per answer, up to the cap. It ends early once everyone
+    // has voted. Top votes win; a tie (or no votes) is settled at random.
+    const VOTE_SECONDS = 20;
+    const VOTE_SECONDS_PER_ANSWER = 3;
+    const VOTE_SECONDS_MAX = 45;
     const isAIId = uid => typeof uid === 'string' && uid.startsWith(AI_PREFIX);
 
     // --- Hearing distance ---
@@ -654,6 +663,8 @@
                 czar: null,
                 currentBlackCard: null,
                 currentPreviewResponse: 0,
+                votes: {}, // AI Czar rounds: { voterUid: answerUid }
+                votingSince: 0, // AI Czar rounds: when voting opened (0: not open); timed with ageOf
                 showBlack: false,
                 whiteDraw: null, // { seed, pos, packs }
                 blackDraw: null,
@@ -934,14 +945,57 @@
             if (czar && isAIId(czar._id) && state.showBlack && !state.winner) {
                 const responders = Object.values(state.players).filter(p => p._id !== state.czar &&
                     ((p.cards && p.cards.length > 0) || (p.selected && p.selected.length > 0)));
-                const answered = responders.filter(p => p.selected && p.selected.length);
-                if (answered.length && answered.length === responders.length && due(`${czar._id}:judge`, 6000, 10000)) {
-                    const winner = answered[Math.floor(Math.random() * answered.length)];
-                    if (this.applyGameLogic(state, "choose-winner", czar._id, czar.name, winner._id)) changed = true;
+                const answered = this.answersOf(state);
+                const voters = this.votersOf(state);
+                const pickRandom = ids => ids[Math.floor(Math.random() * ids.length)];
+                if (answered.length && answered.length === responders.length && !state.votingSince) {
+                    // Reading: show each answer in turn (everyone sees the one the Czar shows).
+                    const idx = Math.min(state.currentPreviewResponse || 0, answered.length - 1);
+                    const readMs = (AI_READ_SECONDS + AI_READ_SECONDS_PER_EXTRA_CARD * ((state.currentBlackCard.numResponses || 1) - 1)) * 1000;
+                    if (due(`${czar._id}:read:${idx}`, readMs, readMs)) {
+                        if (idx < answered.length - 1) {
+                            if (this.applyGameLogic(state, "preview-response", czar._id, czar.name, idx + 1)) changed = true;
+                        } else if (voters.length) {
+                            state.votes = {};
+                            state.votingSince = now;
+                            changed = true;
+                        } else if (this.applyGameLogic(state, "choose-winner", czar._id, czar.name, pickRandom(answered.map(p => p._id)))) {
+                            changed = true; // nobody to vote: a random pick
+                        }
+                    }
+                } else if (answered.length && state.votingSince) {
+                    const ids = answered.map(p => p._id);
+                    const votes = state.votes || {};
+                    const valid = voters.filter(v => ids.includes(votes[v]) && votes[v] !== v);
+                    if (valid.length === voters.length || ageOf(state.votingSince, 'vote') >= this.voteSeconds(state) * 1000) {
+                        const counts = {};
+                        for (const v of valid) counts[votes[v]] = (counts[votes[v]] || 0) + 1;
+                        const top = Math.max(0, ...Object.values(counts));
+                        const winnerId = pickRandom(top ? ids.filter(id => counts[id] === top) : ids);
+                        if (this.applyGameLogic(state, "choose-winner", czar._id, czar.name, winnerId)) changed = true;
+                    }
                 }
             }
             for (const k of Object.keys(this._aiDue)) if (!k.startsWith(round + '|')) delete this._aiDue[k];
             return changed;
+        }
+
+        // The answers in play this round, in the order they are shown (the Czar's PREV/NEXT order).
+        answersOf(state) {
+            return Object.values(state.players || {})
+                .filter(p => p._id !== state.czar && p.selected && p.selected.length > 0)
+                .sort((a, b) => a._id.localeCompare(b._id));
+        }
+        // Who votes when an AI is the Czar: every person at the table (the Czar is an AI).
+        votersOf(state) {
+            return Object.keys(state.players || {}).filter(uid => uid !== state.czar && !isAIId(uid));
+        }
+        // True while the people at the table vote for the winner of an AI Czar's round.
+        isVoting(state = this.gameState) {
+            return !!(state && state.isStarted && !state.winner && state.votingSince && isAIId(state.czar));
+        }
+        voteSeconds(state) {
+            return Math.min(VOTE_SECONDS_MAX, VOTE_SECONDS + VOTE_SECONDS_PER_ANSWER * this.answersOf(state).length);
         }
 
         // Identifies the current round, so a submission is never re-sent into a later round.
@@ -1177,6 +1231,8 @@
             state.winnerTime = 0; // Reset winner time
             state.seatTakeovers = {};
             state.currentPreviewResponse = 0;
+            state.votes = {};
+            state.votingSince = 0;
             state.round++;
 
             // Clear inactivity timers
@@ -1564,6 +1620,19 @@
                         this.triggerSound(state, "win");
                     }
                     break;
+
+                case "vote": {
+                    // { round, target }: a vote for an answer in an AI Czar's round, never for your own.
+                    const target = data && data.target;
+                    if (!player || !this.isVoting(state) || isAIId(userId) || userId === state.czar ||
+                        !data || data.round !== this.roundKey(state) || target === userId ||
+                        !this.answersOf(state).some(p => p._id === target)) return null;
+                    if (!state.votes) state.votes = {};
+                    if (state.votes[userId] === target) return null; // already counted
+                    state.votes[userId] = target;
+                    this.triggerSound(state, "card");
+                    break;
+                }
 
                 case "dump-hand":
                     if (player && state.czar !== userId && !player.hasRequestedHandDumpThisRound) {
@@ -2179,6 +2248,7 @@
             this.ui.czarControlsRow = czarControlsRow;
 
             this.ui.czarPrevBtn = await createBtn(czarControlsRow, "PREV", "#555", () => {
+                if (this.isVoting()) { this._voteIdx = Math.max(0, (this._voteIdx || 0) - 1); this.updateUI(); return; } // browsing is your own
                 const responders = Object.values(this.gameState.players)
                     .filter(p => p._id !== this.gameState.czar && p.selected && p.selected.length > 0)
                     .sort((a, b) => a._id.localeCompare(b._id));
@@ -2186,6 +2256,12 @@
                 this.sendAction("preview-response", nextIdx);
             }, '15px');
             this.ui.czarWinnerBtn = await createBtn(czarControlsRow, "CHOOSE WINNER", "#4CAF50", () => {
+                if (this.isVoting()) {
+                    const answer = this.answersOf(this.gameState)[this._voteIdx || 0];
+                    const me = scene.localUser && scene.localUser.uid;
+                    if (answer && answer._id !== me) this.sendAction("vote", { round: this.roundKey(this.gameState), target: answer._id });
+                    return;
+                }
                 const responders = Object.values(this.gameState.players)
                     .filter(p => p._id !== this.gameState.czar && p.selected && p.selected.length > 0)
                     .sort((a, b) => a._id.localeCompare(b._id));
@@ -2200,6 +2276,11 @@
                 }
             }, '15px');
             this.ui.czarNextBtn = await createBtn(czarControlsRow, "NEXT", "#555", () => {
+                if (this.isVoting()) {
+                    this._voteIdx = Math.min(this.answersOf(this.gameState).length - 1, (this._voteIdx || 0) + 1);
+                    this.updateUI();
+                    return;
+                }
                 const responders = Object.values(this.gameState.players)
                     .filter(p => p._id !== this.gameState.czar && p.selected && p.selected.length > 0)
                     .sort((a, b) => a._id.localeCompare(b._id));
@@ -2683,19 +2764,46 @@
                     }
                 });
             } else if (this.gameState.isStarted && allSubmitted) {
-                this.ui.winnerLabel.SetStyles({ display: 'none' });
+                const responses = this.answersOf(this.gameState);
+                // AI Czar: it reads the answers out one by one, then the people at the table vote.
+                const aiCzar = isAIId(this.gameState.czar);
+                const voting = this.isVoting();
+                const voters = this.votersOf(this.gameState);
+                const isVoter = voting && voters.includes(localUid);
+                const round = this.roundKey(this.gameState);
+                if (this._voteRound !== round) { this._voteRound = round; this._voteIdx = 0; }
+                this._voteIdx = Math.max(0, Math.min(responses.length - 1, this._voteIdx || 0));
+                if (voting) {
+                    const votes = this.gameState.votes || {};
+                    const cast = voters.filter(v => votes[v]).length;
+                    const left = Math.max(0, Math.ceil(this.voteSeconds(this.gameState) - ageOf(this.gameState.votingSince, 'vote') / 1000));
+                    this.ui.winnerLabel.text = `VOTE! ${cast}/${voters.length}  ${left}s`;
+                    this.ui.winnerLabel.SetStyles({ display: 'flex' });
+                } else if (aiCzar) {
+                    this.ui.winnerLabel.text = `READING ${Math.min(responses.length, (this.gameState.currentPreviewResponse || 0) + 1)}/${responses.length}`;
+                    this.ui.winnerLabel.SetStyles({ display: 'flex' });
+                } else {
+                    this.ui.winnerLabel.SetStyles({ display: 'none' });
+                }
                 this.ui.czarResponsesRow.SetStyles({ display: 'flex' });
-                this.ui.czarControlsRow.SetStyles({ display: isCzar ? 'flex' : 'none' });
+                this.ui.czarControlsRow.SetStyles({ display: isCzar || isVoter ? 'flex' : 'none' });
 
-                const responses = responders
-                    .filter(p => p.selected && p.selected.length > 0)
-                    .sort((a, b) => a._id.localeCompare(b._id));
-                    
-                const currentIdx = this.gameState.currentPreviewResponse || 0;
+                const currentIdx = isVoter ? this._voteIdx : (this.gameState.currentPreviewResponse || 0);
                 const activeResponse = responses[currentIdx];
 
+                if (isVoter) {
+                    const mine = activeResponse && activeResponse._id === localUid;
+                    const voted = activeResponse && (this.gameState.votes || {})[localUid] === activeResponse._id;
+                    const text = mine ? "YOUR ANSWER" : (voted ? "VOTED ✓" : "VOTE");
+                    if (this.ui.czarWinnerBtn.text !== text) this.ui.czarWinnerBtn.text = text;
+                    this.ui.czarWinnerBtn.SetStyles({ backgroundColor: mine ? "#555" : "#4CAF50" });
+                } else if (isCzar && this.ui.czarWinnerBtn.text !== "CHOOSE WINNER") {
+                    this.ui.czarWinnerBtn.text = "CHOOSE WINNER";
+                    this.ui.czarWinnerBtn.SetStyles({ backgroundColor: "#4CAF50" });
+                }
+
                 // Highlight Prev/Next buttons if there's more to scroll
-                if (isCzar) {
+                if (isCzar || isVoter) {
                     this.ui.czarPrevBtn.SetStyles({ backgroundColor: currentIdx > 0 ? "#4CAF50" : "#555" });
                     this.ui.czarNextBtn.SetStyles({ backgroundColor: currentIdx < (responses.length - 1) ? "#4CAF50" : "#555" });
                 }
