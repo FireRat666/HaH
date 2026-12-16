@@ -1201,6 +1201,7 @@
                 ((p.cards && p.cards.length > 0) || (p.selected && p.selected.length > 0)))) {
                 this.log("Nobody can answer this round (no cards left): stopping the game.");
                 g.isStarted = false;
+                g.stopReason = "Game stopped: the white cards ran out. Pick more decks in DECK OPTIONS to keep playing";
                 g.winner = null;
                 g.czar = null;
                 changed = true;
@@ -1215,6 +1216,7 @@
         initializeNewRound(state, keepCzar = false) {
             const players = Object.keys(state.players);
             if (players.length < 3) {
+                if (state.isStarted) state.stopReason = "Game stopped: fewer than 3 players left";
                 state.isStarted = false;
                 return state;
             }
@@ -1267,10 +1269,12 @@
                 // selection), with the cards just dealt kept in hand.
                 this.log("No black cards left: stopping the game.");
                 state.isStarted = false;
+                state.stopReason = "Game stopped: the black cards ran out. Pick more decks in DECK OPTIONS to keep playing";
                 state.czar = null;
                 return state;
             }
             state.isStarted = true;
+            state.stopReason = null; // a round is on: the last stop's reason is no longer news
 
             // Set Czar inactivity timer to reveal black card
             if (state.players[state.czar]) {
@@ -1521,6 +1525,7 @@
                         if (Object.keys(players).length < 3) {
                             // Not enough players left: stop, giving back any cards already played.
                             if (midRound) this.returnPlayedCards(state);
+                            if (state.isStarted) state.stopReason = "Game stopped: fewer than 3 players left";
                             state.isStarted = false;
                             state.winner = null;
                             state.czar = null;
@@ -2715,13 +2720,16 @@
             const minPlayers = 3;
             
             if (!this.gameState.isStarted) {
+                // Why the last game stopped on its own (cards ran out, players left), until the next round starts.
+                const why = this.gameState.stopReason ? `${this.gameState.stopReason}\n` : "";
                 if (numPlayers < minPlayers) {
-                    this.ui.statusLabel.text = `Waiting for players... (${numPlayers}/${minPlayers} joined) ${MAX_PLAYERS} Max`;
+                    this.ui.statusLabel.text = `${why}Waiting for players... (${numPlayers}/${minPlayers} joined) ${MAX_PLAYERS} Max`;
                     this.ui.statusLabel.SetStyles({ display: 'flex' });
                     this.ui.dealBtn.SetStyles({ display: 'none' });
                     this.ui.deckOptionsBtn.SetStyles({ display: isHost ? 'flex' : 'none' });
                 } else {
-                    this.ui.statusLabel.SetStyles({ display: 'none' });
+                    if (why) this.ui.statusLabel.text = why.trim();
+                    this.ui.statusLabel.SetStyles({ display: why ? 'flex' : 'none' });
                     this.ui.dealBtn.SetStyles({ display: isHost ? 'flex' : 'none' });
                     this.ui.deckOptionsBtn.SetStyles({ display: isHost ? 'flex' : 'none' });
                 }
