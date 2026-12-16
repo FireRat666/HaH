@@ -25,9 +25,11 @@
     // vote for the winner (a random pick only if no person is playing). When the table is full and a
     // person joins, they take an AI's seat (its hand, its place, and its Czar turn if it has one).
     const AI_PREFIX = 'ai-';
-    // AI Czar: reading time for each answer (more for cards that take more answers).
-    const AI_READ_SECONDS = 5;
-    const AI_READ_SECONDS_PER_EXTRA_CARD = 1.5;
+    // AI Czar: reading time for each answer, by its length (black card plus the answer's cards):
+    // this much, plus a little per word, up to the cap.
+    const AI_READ_SECONDS = 4;
+    const AI_READ_SECONDS_PER_WORD = 0.3;
+    const AI_READ_SECONDS_MAX = 12;
     // Then the vote: this long, plus a little per answer, up to the cap. It ends early once everyone
     // has voted. Top votes win; a tie (or no votes) is settled at random.
     const VOTE_SECONDS = 20;
@@ -951,7 +953,9 @@
                 if (answered.length && answered.length === responders.length && !state.votingSince) {
                     // Reading: show each answer in turn (everyone sees the one the Czar shows).
                     const idx = Math.min(state.currentPreviewResponse || 0, answered.length - 1);
-                    const readMs = (AI_READ_SECONDS + AI_READ_SECONDS_PER_EXTRA_CARD * ((state.currentBlackCard.numResponses || 1) - 1)) * 1000;
+                    const text = [state.currentBlackCard, ...(answered[idx].selected || [])].map(c => (c && c.text) || '').join(' ');
+                    const words = text.split(/\s+/).filter(Boolean).length;
+                    const readMs = Math.min(AI_READ_SECONDS_MAX, AI_READ_SECONDS + AI_READ_SECONDS_PER_WORD * words) * 1000;
                     if (due(`${czar._id}:read:${idx}`, readMs, readMs)) {
                         if (idx < answered.length - 1) {
                             if (this.applyGameLogic(state, "preview-response", czar._id, czar.name, idx + 1)) changed = true;
