@@ -1262,6 +1262,14 @@
 
             // Draw Black Card
             state.currentBlackCard = this.drawBlackCard(state);
+            if (!state.currentBlackCard) {
+                // No black card left to draw: this round can't be played. Back to the lobby (and deck
+                // selection), with the cards just dealt kept in hand.
+                this.log("No black cards left: stopping the game.");
+                state.isStarted = false;
+                state.czar = null;
+                return state;
+            }
             state.isStarted = true;
 
             // Set Czar inactivity timer to reveal black card
