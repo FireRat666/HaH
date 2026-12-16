@@ -2028,7 +2028,7 @@
 
             const buttonsRow = panel.CreateVisualElement(rootEl);
             await buttonsRow.Async();
-            buttonsRow.SetStyles({ display: 'flex', backgroundColor: 'rgba(0,0,0,0)', backgroundImage: 'none', flexDirection: 'row', /* Removed: gap: '20px', */ marginBottom: '20px', borderWidth: '0px', paddingTop: '5px', paddingBottom: '5px', paddingLeft: '5px', paddingRight: '5px', marginTop: '5px', marginBottom: '5px', marginLeft: '5px', marginRight: '5px' });
+            buttonsRow.SetStyles({ display: 'flex', width: '100%', backgroundColor: 'rgba(0,0,0,0)', backgroundImage: 'none', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', borderWidth: '0px', paddingTop: '5px', paddingBottom: '5px', paddingLeft: '5px', paddingRight: '5px', marginTop: '5px', marginBottom: '10px', marginLeft: '0px', marginRight: '0px' });
 
             const createBtn = async (parent, text, color, handler, marginRight = '0px') => {
                 const btn = panel.CreateButton(parent);
@@ -2044,22 +2044,22 @@
                 return btn;
             };
 
-            this.ui.joinBtn = await createBtn(buttonsRow, "JOIN GAME", "#2196F3", () => this.sendAction("join-game"), '20px');
-            this.ui.dealBtn = await createBtn(buttonsRow, "START ROUND", "#4CAF50", () => this.sendAction("start-game"), '20px');
-            this.ui.deckOptionsBtn = await createBtn(buttonsRow, "DECK OPTIONS", "#FF9800", () => this.openDeckOptionsUI(), '20px');
+            this.ui.joinBtn = await createBtn(buttonsRow, "JOIN GAME", "#2196F3", () => this.sendAction("join-game"), '8px');
+            this.ui.dealBtn = await createBtn(buttonsRow, "START ROUND", "#4CAF50", () => this.sendAction("start-game"), '8px');
+            this.ui.deckOptionsBtn = await createBtn(buttonsRow, "DECK OPTIONS", "#FF9800", () => this.openDeckOptionsUI(), '8px');
             // Each press is one request with its own id, so a retry of it can change at most one seat.
             const aiReq = () => Math.random().toString(36).slice(2, 10);
-            this.ui.addAIBtn = await createBtn(buttonsRow, "+ AI", "#6a1b9a", () => this.sendAction("add-ai", { req: aiReq() }), '20px');
+            this.ui.addAIBtn = await createBtn(buttonsRow, "+ AI", "#6a1b9a", () => this.sendAction("add-ai", { req: aiReq() }), '8px');
             this.ui.removeAIBtn = await createBtn(buttonsRow, "- AI", "#4a148c", () => {
                 const ais = Object.keys((this.gameState && this.gameState.players) || {}).filter(isAIId);
                 if (ais.length) this.sendAction("remove-ai", { req: aiReq(), target: ais[ais.length - 1] });
-            }, '20px');
-            this.ui.leaveBtn = await createBtn(buttonsRow, "LEAVE GAME", "#F44336", () => this.confirm("Leave game?", () => this.sendAction("leave-game"), null, this._localHandSlice), '20px');
-            this.ui.claimHostBtn = await createBtn(buttonsRow, "CLAIM HOST", "#9C27B0", () => this.onHostButton(this.ui.claimHostBtn), '20px');
+            }, '8px');
+            this.ui.leaveBtn = await createBtn(buttonsRow, "LEAVE GAME", "#F44336", () => this.confirm("Leave game?", () => this.sendAction("leave-game"), null, this._localHandSlice), '8px');
+            this.ui.claimHostBtn = await createBtn(buttonsRow, "CLAIM HOST", "#9C27B0", () => this.onHostButton(this.ui.claimHostBtn), '8px');
             this.ui.muteBtn = await createBtn(buttonsRow, "🔊", "#607D8B", () => {
                 this.isMuted = !this.isMuted;
                 this.ui.muteBtn.text = this.isMuted ? "🔇" : "🔊";
-            });
+            }, '8px');
 
             const creditLabel = panel.CreateLabel(undefined, rootEl);
             await creditLabel.Async();

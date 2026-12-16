@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <!-- WEB PAGE HEAD START -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#00ff44">
+    <meta name="sidequest-space-verification" content="7b5f81fd-3226-40ca-ac34-fdedbef57a68">
+    <title>Holograms Against Humanity (HAH) | Cards Against Humanity for AltspaceVR &amp; BanterVR | FireR.at</title>
+    <meta name="description" content="Embed Holograms Against Humanity, a synced 3D multiplayer Cards Against Humanity party game table for up to 10 players with 70+ card decks, into your AltspaceVR (altvr.app) world or BanterVR space.">
+    <meta name="keywords" content="Holograms Against Humanity, HAH, Altspace Cards Against Humanity, AltspaceVR, Banter Cards Against Humanity, BanterVR, altvr.app, the new Altspace, JSON Against Humanity, CAH decks, Altspace snippet hah, FireRat">
+    <meta name="author" content="FireRat">
+    <meta name="robots" content="index, follow">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="FireR.at">
+    <meta property="og:title" content="Holograms Against Humanity | Cards Against Humanity for AltspaceVR &amp; BanterVR">
+    <meta property="og:description" content="Synced 3D multiplayer Cards Against Humanity table for up to 10 players and 70+ card packs in AltspaceVR (altvr.app) and BanterVR.">
+    <meta property="og:url" content="https://hah.firer.at/">
+    <meta property="og:image" content="https://cdn.sidequestvr.com/file/4763927/altspace-photo-20261027-212557-edf1.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Holograms Against Humanity | Cards Against Humanity for AltspaceVR &amp; BanterVR">
+    <meta name="twitter:description" content="Synced 3D multiplayer Cards Against Humanity table for up to 10 players and 70+ card packs in AltspaceVR (altvr.app) and BanterVR.">
+    <meta name="twitter:image" content="https://cdn.sidequestvr.com/file/4763927/altspace-photo-20261027-212557-edf1.jpg">
+    <link rel="canonical" href="https://hah.firer.at/">
+    <link rel="icon" href="https://firer.at/files/favicon.ico" type="image/x-icon">
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "VideoGame",
+          "name": "Holograms Against Humanity",
+          "alternateName": [
+            "HAH",
+            "Altspace Cards Against Humanity",
+            "Banter Cards Against Humanity"
+          ],
+          "url": "https://hah.firer.at/",
+          "image": "https://cdn.sidequestvr.com/file/4763927/altspace-photo-20261027-212557-edf1.jpg",
+          "gamePlatform": [
+            "AltspaceVR",
+            "BanterVR"
+          ],
+          "applicationCategory": "GameApplication",
+          "playMode": "MultiPlayer",
+          "numberOfPlayers": {
+            "@type": "QuantitativeValue",
+            "minValue": 3,
+            "maxValue": 10
+          },
+          "description": "Serverless synced 3D multiplayer Cards Against Humanity table game for AltspaceVR (altvr.app) and BanterVR worlds with 70+ official and custom card packs powered by JSON Against Humanity.",
+          "author": {
+            "@type": "Person",
+            "name": "FireRat",
+            "url": "https://firer.at/"
+          },
+          "isBasedOn": {
+            "@type": "Dataset",
+            "@id": "https://jah.firer.at/#dataset",
+            "name": "JSON Against Humanity",
+            "url": "https://jah.firer.at/",
+            "description": "Actively maintained Cards Against Humanity card database with official sets and community custom packs in plaintext and JSON formats.",
+            "license": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+            "isAccessibleForFree": true,
+            "creator": {
+              "@type": "Person",
+              "name": "FireRat",
+              "url": "https://firer.at/"
+            }
+          },
+          "isPartOf": {
+            "@type": "WebPage",
+            "url": "https://firer.at/games.html"
+          },
+          "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "USD"
+          }
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "FireR.at",
+              "item": "https://firer.at/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "Altspace & Banter Games",
+              "item": "https://firer.at/games.html"
+            },
+            {
+              "@type": "ListItem",
+              "position": 3,
+              "name": "Holograms Against Humanity",
+              "item": "https://hah.firer.at/"
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+    <script>
+      // In Altspace or Banter this page is the space itself, so the web page part is hidden.
+      (function () {
+        var hide = function () { document.documentElement.classList.add('in-space'); };
+        if (window.isBanter || window.BS) hide();
+        window.addEventListener('bs-loaded', hide);
+      })();
+    </script>
+    <link rel="stylesheet" href="https://firer.at/pages/nstyle.css">
+    <script src="https://firer.at/scripts/RandomBG.js"></script>
+    <style>
+      .in-space .fire-page, .in-space body::before, .in-space body::after { display: none !important; }
+      .fire-page #guide ul, .fire-page .info-block ul, .fire-page .info-block ol { color: var(--text-secondary); margin: 0 0 1.25rem 1.4rem; }
+      .fire-page li { margin-bottom: 0.4rem; }
+      .fire-page .info-block { margin-bottom: 3rem; }
+      .fire-page pre.diagram { cursor: default; }
+      .fire-page pre.diagram::before { content: none; }
+      .fire-page footer { text-align: center; }
+      .fire-page .table-wrap { overflow-x: auto; margin-bottom: 1.25rem; }
+      .fire-page table.settings { width: 100%; border-collapse: collapse; font-size: 0.92rem; color: var(--text-secondary); }
+      .fire-page table.settings th, .fire-page table.settings td { text-align: left; vertical-align: top; padding: 0.5rem 0.6rem; border-bottom: 1px solid rgba(255,255,255,0.08); }
+      .fire-page table.settings th { color: var(--text-primary, #fff); }
+      .fire-page table.settings td:first-child code { white-space: nowrap; }
+    </style>
+    <!-- WEB PAGE HEAD END -->
+      <!-- Analytics & Privacy Consent -->
+      <script src="https://firer.at/scripts/consent.js" defer></script>
+      <script type="text/plain" data-src="https://www.googletagmanager.com/gtag/js?id=G-HSMS8JERQ2"
+      data-category="analytics" data-service="Google Analytics" ></script>
+      <script type="text/plain" data-category="analytics" data-service="Google Analytics" >
+      window.dataLayer = window.dataLayer || []; function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date()); gtag('config', 'G-HSMS8JERQ2'); </script>
+      <!-- Analytics & Privacy Consent END -->
+  </head>
+  <body>
+<!-- WEB PAGE START: shown in a normal browser, hidden in Altspace and Banter -->
+<div class="fire-page">
+  <div class="ambient-glow-2"></div>
+  <div class="container">
+    <header>
+      <span class="eyebrow">Altspace &amp; Banter game</span>
+      <h1><span class="text-gradient">Holograms Against Humanity</span></h1>
+      <p>A terrible game for terrible people: a synced multiplayer Cards Against Humanity clone for up to 10 players. Everything runs client-side in the space, so it needs only static hosting. Made for <strong>SideQuest / AltspaceVR</strong> worlds, and it also works in <strong>Banter</strong>.</p>
+<p>There is no server: players stay in sync through the space's shared state, and the game is plain static files served from <a href="https://hah.firer.at">hah.firer.at</a>.</p>
+    </header>
+
+    <nav>
+      <a href="https://firer.at/games.html" class="buttonG buttonss buttonActive">&larr; All games</a>
+      <a href="https://firer.at/" class="buttonss buttonMain">FireR.at</a>
+      <a href="https://jah.firer.at/" class="buttonG buttonss">CAH Card Database</a>
+      <a href="https://cah-api.firer.at/" class="buttonG buttonss">CAH REST API</a>
+      <a href="https://github.com/FireRat666/HaH" class="buttonW buttonss" target="_blank">GitHub</a>
+      <a href="https://firer.at/tip" class="buttonGY buttonss" target="_blank">Donate</a>
+    </nav>
+
+    <main>
+      <section id="guide">
+        <h2>1. Pick how you build your world</h2>
+        <p>Holograms Against Humanity is an Altspace <strong>snippet</strong>: a ready-made piece you drop into your world. Its name (the "slug") is always:</p>
+        <p><button type="button" class="copy-chip" data-copy="hah">hah <span class="copy-label">Copy</span></button></p>
+        <p>Type it exactly like that (<strong>all lowercase</strong>). Pick the way you build your world and follow that section below, or use a <a href="#script-tag">script tag</a> for Banter.</p>
+
+        <div class="choice-grid">
+          <div class="choice-card">
+            <div class="tech-badges"><span class="badge vr">Recommended</span></div>
+            <h3>I build my world in Unity</h3>
+            <p>You use the Altspace / Banter <strong>Creator SDK</strong> in Unity. You get the settings in the Inspector and can move the gizmos in the Scene view.</p>
+            <a href="#unity" class="buttonss btn-gradient">Go to the Unity steps</a>
+          </div>
+          <div class="choice-card">
+            <div class="tech-badges"><span class="badge json">No Unity needed</span></div>
+            <h3>I edit my world on the website</h3>
+            <p>You edit your world on <strong>altvr.app</strong> in your browser. You copy the snippet from the Snippets section (or below) and paste it into your world's HTML.</p>
+            <a href="#website" class="buttonss buttonG">Go to the website steps</a>
+          </div>
+        </div>
+
+        <div id="unity" class="guide-sub">
+          <h2>2a. Add it in Unity</h2>
+          <p>You need a Unity project with the Altspace / Banter <strong>Creator SDK</strong> already set up, and your world's scene open.</p>
+          <ol class="steps">
+            <li><strong>Make an empty object.</strong> In the top menu choose <span class="menu">GameObject &rsaquo; Create Empty</span>. Rename it to <code>Holograms Against Humanity</code> so you can find it later (the object's name doesn't matter, only the slug does).</li>
+            <li><strong>Put it at the middle of the world.</strong> With the new object selected, look at <strong>Transform</strong> in the Inspector and set <strong>Position</strong> to <code>0 0 0</code> and <strong>Rotation</strong> to <code>0 0 0</code>.
+              <span class="sub">Why: you don't move the game by moving this object. You move it with the snippet's own <code>position</code> and <code>rotation</code> settings (step 6). If the object (or anything it's inside) isn't at <code>0 0 0</code>, the SDK's gizmos won't line up with where it really appears.</span></li>
+            <li><strong>Add the Snippet component.</strong> Click <span class="menu">Add Component</span>, type <code>Snippet</code> in the search box, and pick <span class="menu">BS &rsaquo; Snippet</span>.</li>
+            <li><strong>Type the slug and press Enter.</strong> In the Snippet's <strong>Slug</strong> box type <button type="button" class="copy-chip" data-copy="hah">hah <span class="copy-label">Copy</span></button> and press <kbd>Enter</kbd> (the box only takes it after Enter or clicking somewhere else).
+              <span class="sub">It downloads the snippet and adds it to your world's <code>Assets/WebRoot/index.html</code> for you. After a moment the Inspector shows the title <strong>Holograms Against Humanity</strong> and a list of settings. If nothing happens, click <strong>Refresh from server</strong>.</span></li>
+            <li><strong>Save the scene.</strong> Press <kbd>Ctrl</kbd> + <kbd>S</kbd> (Windows / Linux) or <kbd>Cmd</kbd> + <kbd>S</kbd> (Mac).
+              <span class="sub">Do this every time you add or remove a snippet. Closing Unity without saving is the main way extra copies of the snippet end up in <code>index.html</code>.</span></li>
+            <li><strong>Place and configure it.</strong> Change the settings in the Inspector, or drag the gizmo handle in the Scene view to move it. Every setting is explained under <a href="#settings">Settings</a> below.</li>
+            <li><strong>Upload your world</strong> the same way you always do, then join it in Altspace to play.</li>
+          </ol>
+          <div class="callout info">
+            <p><strong>Multiple copies in one world:</strong> you can add more than one <strong>Holograms Against Humanity</strong> snippet. In Unity each placement automatically gets its own separate game state unless you set the same <code>room</code> name on both.</p>
+          </div>
+        </div>
+
+        <div id="website" class="guide-sub">
+          <h2>2b. Add it on the website</h2>
+          <ol class="steps">
+            <li><strong>Open your world for editing</strong> on <a href="https://altvr.app" target="_blank" rel="noopener">altvr.app</a> and go to the <strong>Snippets</strong> section.</li>
+            <li><strong>Find Holograms Against Humanity.</strong> Set the list to show <strong>All</strong> snippets, then search for <code>Holograms Against Humanity</code> (or scroll to it) and open it.</li>
+            <li><strong>Copy it.</strong> Click <strong>Copy &amp; open index.html</strong>. This copies the snippet's code and opens your world's HTML (or copy the full snippet code below).</li>
+            <li><strong>Paste it in the right place.</strong> If your HTML has these two lines, paste <em>between</em> them:
+<pre><code>&lt;!-- snippet section --&gt;
+   paste here
+&lt;!-- end snippet section --&gt;</code></pre>
+              <span class="sub">If it doesn't have them, paste it just before <code>&lt;/body&gt;</code>.</span></li>
+            <li><strong>Change the settings</strong> by editing the values in quotes in the pasted code, for example <code>position="0 0 3"</code>. If you paste more than one copy, give each one its own <code>room</code> (like <code>room="table-1"</code> and <code>room="table-2"</code>) so they stay separate.</li>
+            <li><strong>Save</strong>, then join your world to play.</li>
+          </ol>
+          <div class="callout warn">
+            <p><strong>Keep the code tidy.</strong> Every value needs quotes around it (<code>sound-volume="0.4"</code>, not <code>sound-volume=0.4</code>), and a <code>&amp;</code> in any link must be written as <code>&amp;amp;</code>. Unity reads this part strictly, and one mistake can break the whole snippet section.</p>
+          </div>
+
+          <h3>The full snippet code</h3>
+          <p>This is everything the snippet adds, with every setting at its default. Click the code to copy it.</p>
+          <div class="code-header">Full snippet code</div>
+          <pre><code>&lt;!-- snippet section --&gt;
+&lt;bs-snippet name="hah" title="Holograms Against Humanity"
+  description="Synced multiplayer party card game table."
+  script="https://hah.firer.at/snippet.js"
+  room=""
+  position="0 0 3"
+  rotation="0 0 0"
+  cull-distance="20"
+  sound-volume="0.4"
+  sound-near="2.5"
+  sound-far="10"
+  debug="false"&gt;
+  &lt;bs-gizmo type="position" attribute="position"/&gt;
+  &lt;bs-gizmo type="plane" attribute="position" size="3.2 3.2" rotation="90 0 0"/&gt;
+&lt;/bs-snippet&gt;
+&lt;!-- end snippet section --&gt;</code></pre>
+        </div>
+
+        <div id="script-tag" class="guide-sub">
+          <h2>2c. Banter (or manual): add it with a script tag</h2>
+          <p>Paste this into a Banter space's HTML, or into an Altspace world's <code>Assets/WebRoot/index.html</code> (outside the snippet section). Give each copy its own <code>instance</code> to have more than one game in a space.</p>
+          <div class="code-header">Script tag</div>
+          <pre><code>&lt;script src=&quot;https://hah.firer.at/hah.js&quot; position=&quot;0 -0.4 -5&quot; instance=&quot;my-private-game&quot;&gt;&lt;/script&gt;</code></pre>
+          <p>For more than one table in a space, give each one its own <code>instance</code>:</p>
+          <div class="code-header">Example</div>
+          <pre><code>&lt;script src=&quot;https://hah.firer.at/hah.js&quot; instance=&quot;table1&quot; position=&quot;-4 0 0&quot;&gt;&lt;/script&gt;
+&lt;script src=&quot;https://hah.firer.at/hah.js&quot; instance=&quot;table2&quot; position=&quot;4 0 0&quot;&gt;&lt;/script&gt;</code></pre>
+          <p>Every setting is explained under <a href="#settings">Settings</a> below.</p>
+        </div>
+      </section>
+
+      <section id="settings" class="info-block">
+        <h2>Settings</h2>
+        <p>All settings are optional. In a snippet use the hyphenated name; on a script tag either form works. An empty setting uses the default.</p>
+        <div class="table-wrap"><table class="settings">
+<thead><tr><th>Setting</th><th>Also accepted</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>instance</code></td><td></td><td><code>hah_game</code></td><td>Sync id. Tables with the same id share one game. In a snippet, use <code>room</code> instead.</td></tr>
+<tr><td><code>sound-volume</code></td><td></td><td><code>0.4</code></td><td>Volume of the sound effects, from <code>0</code> to <code>1</code>, heard at full strength near the table. <code>0</code> turns them off.</td></tr>
+<tr><td><code>sound-near</code></td><td></td><td><code>2.5</code></td><td>Distance in metres from the table within which the sounds play at full volume.</td></tr>
+<tr><td><code>sound-far</code></td><td></td><td><code>10</code></td><td>Distance in metres at which the sounds have faded out completely, so people elsewhere in the world aren't disturbed.</td></tr>
+<tr><td><code>cull-distance</code></td><td></td><td><code>20</code></td><td>Metres from the table beyond which the game switches itself off for you, so it costs nothing, and back on when you come within a metre less. The game keeps going meanwhile and is up to date when you return. <code>0</code> keeps it always on.</td></tr>
+<tr><td><code>position</code></td><td></td><td><code>0 0 0</code></td><td>Table position (x y z).</td></tr>
+<tr><td><code>rotation</code></td><td></td><td><code>0 0 0</code></td><td>Table rotation in degrees (x y z).</td></tr>
+<tr><td><code>debug</code></td><td></td><td><code>false</code></td><td><code>true</code> logs extra detail to the console.</td></tr>
+</tbody></table></div>
+        <ul>
+          <li>Each placement is its own game. Its sync id is <code>room</code>, or the placement's own id when <code>room</code> is empty. Give placements the same <code>room</code> to share one game.</li>
+          <li><code>position</code> and <code>rotation</code> are Unity world values.</li>
+          <li>The Scene-view gizmo shows the table footprint.</li>
+        </ul>
+      </section>
+
+      <section class="info-block">
+        <h2>Features</h2>
+        <ul>
+          <li>More than 70 official and unofficial packs, chosen by the host in game</li>
+          <li>Players can rejoin a game in progress and keep their seat</li>
+          <li>If the host leaves, another player takes over as host after a few seconds, so timers and turns keep going</li>
+          <li>Switches itself off when you are far from the table, and back on when you return</li>
+          <li>An <strong>(i)</strong> button on the panel: who made the game, this guide, and a Donate button</li>
+          <li>No server: everything syncs through the space's shared state</li>
+        </ul>
+      </section>
+
+      <section class="info-block">
+        <h2>How to play</h2>
+        <p>The game starts with the CAH Base Set. The host (or anyone who claims host in an empty room) can change it:</p>
+<ol>
+          <li>Click <strong>DECK OPTIONS</strong> on the centre hub.</li>
+          <li>Click packs to turn them on or off (green is on).</li>
+          <li>Click <strong>SAVE DECKS</strong>.</li>
+          <li>Click <strong>START ROUND</strong>.</li>
+          <li>The <strong>(i)</strong> button shows who made the game, opens this guide in your menu browser, and has a Donate button.</li>
+        </ol>
+      </section>
+
+      <section class="info-block">
+        <h2>Made by FireRat</h2>
+        <p>Holograms Against Humanity is free to play and free to put in your world. If you enjoy it, you can support more games like it: the <strong>Donate</strong> button in the game's <strong>(i)</strong> panel opens the donate panel in front of you, or go to <a href="https://firer.at/tip">firer.at/tip</a>.</p>
+        <p>The code is open source on <a href="https://github.com/FireRat666/HaH" target="_blank">GitHub</a>, but you don't need anything from there to use the game.</p>
+      </section>
+    </main>
+
+    <footer>
+      <p>Synced multiplayer party card game table. Open <a href="https://hah.firer.at">hah.firer.at</a> as a space in Altspace or Banter to try it.</p>
+      <p>&copy; <span class="fire-year"></span> <a href="https://firer.at/">FireR.at</a></p>
+    </footer>
+  </div>
+  <script>
+    document.querySelectorAll('.fire-year').forEach(el => { el.textContent = new Date().getFullYear(); });
+    document.querySelectorAll('.fire-page [data-copy]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const label = btn.querySelector('.copy-label');
+        try {
+          await navigator.clipboard.writeText(btn.dataset.copy);
+          if (label) { const old = label.textContent; label.textContent = 'Copied'; setTimeout(() => { label.textContent = old; }, 1500); }
+        } catch (e) {
+          if (label) { const old = label.textContent; label.textContent = 'Select it'; setTimeout(() => { label.textContent = old; }, 1500); }
+        }
+      });
+    });
+    document.querySelectorAll('.fire-page pre:not(.diagram)').forEach(pre => {
+      pre.addEventListener('click', async () => {
+        const header = pre.previousElementSibling;
+        try {
+          await navigator.clipboard.writeText(pre.innerText);
+          if (header && header.classList.contains('code-header')) { const t = header.textContent; header.textContent = 'Copied!'; setTimeout(() => { header.textContent = t; }, 2000); }
+        } catch (e) { console.error('Copy failed', e); }
+      });
+    });
+  </script>
+</div>
+<!-- WEB PAGE END -->
+        <!-- snippet section -->
+        <bs-snippet name="hah" title="Holograms Against Humanity"
+          description="Synced multiplayer party card game table."
+          script="./snippet.js"
+          room=""
+          position="0 -0.4 3"
+          rotation="0 0 0"
+          cull-distance="20"
+          sound-volume="0.4"
+          sound-near="2.5"
+          sound-far="10"
+          debug="true">
+          <bs-gizmo type="position" attribute="position"/>
+          <bs-gizmo type="plane" attribute="position" size="3.2 3.2" rotation="90 0 0"/>
+        </bs-snippet>
+        <!-- Donate kiosk: behind the spawn point, facing it, out of the game's way -->
+        <bs-snippet name="tip" title="Donate Panel"
+          description="A tip kiosk, wall sign or jar with a QR code; click it for a donate panel. style: kiosk, sign or jar. auto works the setting out from the style."
+          script="https://firer.at/donate/snippet.js"
+          style="kiosk"
+          position="0 0 -2"
+          yaw="180"
+          scale="1"
+          accent="#ff7a1a"
+          qr="true"
+          title-text="Support FireRat"
+          subtitle-text="auto"
+          short-url="firer.at/tip"
+          text-scale="1"
+          panel-offset="auto"
+          panel-scale="1">
+          <bs-gizmo type="position" attribute="position"/>
+        </bs-snippet>
+        <!-- end snippet section -->
+         <script>
+        // A big sphere round the space with a sky picture on its inside.
+        // Called from createFloor, so it is made once, at the same time as the floor.
+        async function createSky() {
+            const sky = await new BS.GameObject({ name: "BanterSky" }).Async();
+            await sky.AddComponent(new BS.BanterSphere({ radius: 300 }));
+            await sky.AddComponent(new BS.BanterInvertedMesh()); // Faces inwards, so it shows from inside
+            // Uses the flipped sphere as a hollow shell, so the grapple can hit it from inside
+            await sky.AddComponent(new BS.MeshCollider({ convex: false, isTrigger: false }));
+            await sky.AddComponent(new BS.BanterMaterial({
+                shaderName: "Unlit/Diffuse",
+                texture: "https://drop.firer.at/Assets/skybox-4k-zc.jpg",
+                color: new BS.Vector4(1, 1, 1, 1),
+                side: BS.MaterialSide.Front
+            }));
+            await sky.AddComponent(new BS.Transform());
+        }
+
+        async function createFloor() {
+            const scene = BS.Scene.GetInstance();
+            const settings = new BS.SceneSettings();
+            settings.EnableTeleport = true;
+            settings.EnableSpiderMan = true;
+            settings.SpawnPoint = new BS.Vector4(0, 1, -1, 90);
+            settings.PhysicsJumpStrength = 1.5;
+            await scene.SetSettings(settings);
+            
+            createSky();
+            const floor = await new BS.GameObject("BanterFloor").Async();
+            const width = 30; const height = 0.1; const depth = 30;
+
+            const geoArgs = [BS.GeometryType.BoxGeometry, null, width, height, depth, 1, 1, 1, 0.5, 24, 0, 6.28, 0, 6.28, 8, false, 0.5, 0.5, 0, 1, 24, 8, 0.4, 16, 6.28, 2, 3, 5, 5, 0, ""];
+            await floor.AddComponent(new BS.BanterGeometry(...geoArgs));
+
+            const texUrl = "https://cdn.aframe.io/a-painter/images/floor.jpg";
+            await floor.AddComponent(new BS.BanterMaterial("Unlit/Texture", texUrl, new BS.Vector4(1, 1, 1, 1), BS.MaterialSide.Front, true));
+            await floor.AddComponent(new BS.BoxCollider(false, new BS.Vector3(0, 0, 0), new BS.Vector3(width, height, depth)));
+
+            let transform = floor.GetComponent(BS.ComponentType.Transform);
+            if (!transform) transform = await floor.AddComponent(new BS.Transform());
+            transform.localPosition = new BS.Vector3(0, -0.05, 0); // Flush with 0
+        }
+
+        if (window.BS) {
+          createFloor();
+        } else {
+          window.addEventListener("bs-loaded", async () => {
+            setTimeout(() => { createFloor(); }, 500);
+          });
+        }
+      </script>
+  </body>
+</html>
