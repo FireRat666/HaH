@@ -956,7 +956,10 @@
                     const text = [state.currentBlackCard, ...(answered[idx].selected || [])].map(c => (c && c.text) || '').join(' ');
                     const words = text.split(/\s+/).filter(Boolean).length;
                     const readMs = Math.min(AI_READ_SECONDS_MAX, AI_READ_SECONDS + AI_READ_SECONDS_PER_WORD * words) * 1000;
-                    if (due(`${czar._id}:read:${idx}`, readMs, readMs)) {
+                    // Timed per answer (whose cards), so if the list changes (a seat taken over) a deadline
+                    // never carries over to another answer.
+                    const answerKey = `${answered[idx]._id}:${(answered[idx].selected || []).map(c => c && c._id).join(',')}`;
+                    if (due(`${czar._id}:read:${answerKey}`, readMs, readMs)) {
                         if (idx < answered.length - 1) {
                             if (this.applyGameLogic(state, "preview-response", czar._id, czar.name, idx + 1)) changed = true;
                         } else if (voters.length) {
@@ -1445,6 +1448,8 @@
                             if (state.czar === aiId) state.czar = userId;
                             // A Czar may still be confirming this AI's cards as the winner: remember who took the seat.
                             state.seatTakeovers = { ...(state.seatTakeovers || {}), [aiId]: userId };
+                            // Votes for the AI's answer now count for the same answer under its new owner.
+                            if (state.votes) for (const v of Object.keys(state.votes)) if (state.votes[v] === aiId) state.votes[v] = userId;
                             // The AI's timers don't carry over: start the human's for whatever they
                             // have to do now (reveal, answer or judge), and none if it's done.
                             const human = players[userId];
