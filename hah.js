@@ -152,6 +152,72 @@
         return Date.now() - firstSeen.get(key);
     }
 
+    // --- Shared internet time ---
+    // Players' clocks can be minutes apart, so times saved in the game (a turn's start, a deadline) can't be
+    // compared with this device's clock directly. When the game loads it asks the internet for the time
+    // (firer.at first, then public time servers) and works out how far this device's clock is off:
+    // netNow() is the corrected time. If no source answers, netNow() is this device's own clock and
+    // NET_TIME.synced stays false; times saved by a player without the internet time aren't trusted either
+    // (the game then times things from when this device first saw them, as before). One check is shared by
+    // every FireRat game on the page.
+    const NET_TIME = (() => {
+        const w = typeof window !== 'undefined' ? window : {};
+        if (w.__firerNetTime) return w.__firerNetTime;
+        const clock = { offset: 0, synced: false, source: 'device' };
+        w.__firerNetTime = clock;
+        // Asks one source; returns how far this device's clock is behind it (ms), timed from the middle of
+        // the request.
+        const ask = async (url, read) => {
+            const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+            const timer = ctrl ? setTimeout(() => ctrl.abort(), 4000) : null;
+            try {
+                const t0 = Date.now();
+                const res = await fetch(url, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
+                const t1 = Date.now();
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const server = await read(res);
+                if (!Number.isFinite(server)) throw new Error('no time in the answer');
+                return server - (t0 + t1) / 2;
+            } finally { if (timer) clearTimeout(timer); }
+        };
+        const SOURCES = [
+            // firer.at (GitHub Pages): its Date header, which a game can only read if the site lets other sites
+            // see it (Access-Control-Expose-Headers: Date). It doesn't yet, so this is skipped quickly for now.
+            ['firer.at', 'https://firer.at/', async r => { const d = r.headers.get('date'); return d ? Date.parse(d) + 500 : NaN; }], // whole seconds: +0.5 s on average
+            // Public time servers that any website may ask.
+            ['timeapi.io', 'https://timeapi.io/api/time/current/zone?timeZone=UTC', async r => { const j = await r.json(); return Date.parse(String(j.dateTime).slice(0, 23) + 'Z'); }],
+            ['timeapi.io (again)', 'https://timeapi.io/api/time/current/zone?timeZone=UTC', async r => { const j = await r.json(); return Date.parse(String(j.dateTime).slice(0, 23) + 'Z'); }],
+            ['worldtimeapi.org', 'https://worldtimeapi.org/api/timezone/Etc/UTC', async r => { const j = await r.json(); return Date.parse(j.utc_datetime); }]
+        ];
+        clock.ready = (async () => {
+            if (typeof fetch !== 'function') return;
+            for (const [name, url, read] of SOURCES) {
+                try {
+                    const offset = await ask(url, read);
+                    if (Math.abs(offset) > 30 * 24 * 3600 * 1000) throw new Error('implausible time');
+                    clock.offset = offset;
+                    clock.synced = true;
+                    clock.source = name;
+                    console.log(`Internet time from ${name}: this device's clock is ${Math.round(-offset)} ms off`);
+                    return;
+                } catch (e) { console.warn(`Internet time from ${name} failed:`, e && e.message ? e.message : e); }
+            }
+            console.warn("No internet time: using this device's clock");
+        })();
+        return clock;
+    })();
+    const netNow = () => Date.now() + NET_TIME.offset;
+
+    // Whether the game state last seen here was saved with internet time (its netTime).
+    let stateNet = false;
+    // Age of a time saved in the game state (a turn's start, a disconnect, the host's start): by internet time
+    // when this device and the state's writer both have it, so every player and a new host agree; otherwise
+    // from when this device first saw it (ageOf).
+    function stateAge(ts, event = '') {
+        if (NET_TIME.synced && stateNet && typeof ts === 'number' && ts > 0) return Math.max(0, netNow() - ts);
+        return ageOf(ts, event);
+    }
+
     // --- Inactivity timers ---
     // inactivityKickTime marks when a player's timer started (see ageOf); inactivityTimeout is how
     // many seconds they have. Timers saved by older versions have no inactivityTimeout: 90 s.
@@ -159,8 +225,14 @@
         return (p && p.inactivityTimeout) || IDLE_TIMEOUT_SECONDS;
     }
     function startKickTimer(p, seconds = IDLE_TIMEOUT_SECONDS) {
-        p.inactivityKickTime = Date.now() + seconds * 1000;
+        p.inactivityKickTime = netNow() + seconds * 1000;
         p.inactivityTimeout = seconds;
+    }
+    // How long a kick timer has run: inactivityKickTime is its end (start + timeout), so by internet time it
+    // started timeout seconds before that; without internet time, from when this device first saw it.
+    function kickAge(kickTime, timeoutSeconds) {
+        if (NET_TIME.synced && stateNet && kickTime > 0) return Math.max(0, netNow() - (kickTime - timeoutSeconds * 1000));
+        return ageOf(kickTime);
     }
     function clearKickTimer(p) {
         p.inactivityKickTime = 0;
@@ -630,6 +702,7 @@
                 }
                 this.playersInitiallyLoaded = {}; // Clear if state is reset
             } else {
+                stateNet = newState.netTime === true;
                 if (newState.hostSince) ageOf(newState.hostSince, `host:${newState.currentHostUid}`); // start its age on this device's clock (see hostChangeAge)
                 // Voting time is counted from when this device first saw it (see voteTimeLeft), also while culled.
                 if (newState.votingSince) {
@@ -724,6 +797,7 @@
                 delete this.gameState._triggerSound;
             }
             
+            this.gameState.netTime = NET_TIME.synced; stateNet = NET_TIME.synced; // its times are internet time (see stateAge)
             await scene.SetPublicSpaceProps({ [this.stateKey]: this.packState(this.gameState) });
             // Do NOT call sync() here, it will overwrite our local changes with stale space data
             // until the network update actually propagates back to us.
@@ -785,8 +859,9 @@
                 }
                 
                 const actionId = Math.random().toString(36).substring(7);
-                updated.lastAction = { action, userId: localUid, data, timestamp: Date.now(), id: actionId };
+                updated.lastAction = { action, userId: localUid, data, timestamp: netNow(), id: actionId };
 
+                updated.netTime = NET_TIME.synced; // its times are internet time (see stateAge)
                 await scene.SetPublicSpaceProps({ [this.stateKey]: this.packState(updated) });
                 
                 // Short delay to let the space settle, then verify if our change persisted
@@ -875,7 +950,7 @@
         // States saved before hostSince existed fall back to when this client saw the host.
         hostChangeAge(state, host) {
             if (!state.hostSince) return this._hostWatch && this._hostWatch.uid === host ? Date.now() - this._hostWatch.since : Infinity;
-            const seen = ageOf(state.hostSince, `host:${host}`);
+            const seen = stateAge(state.hostSince, `host:${host}`);
             // The same tenure as at load: the same host and the same hostSince.
             return `${host}|${state.hostSince}` === this._initialHostSince ? Math.max(seen, Date.now() - state.hostSince) : seen;
         }
@@ -982,7 +1057,7 @@
                             if (this.applyGameLogic(state, "preview-response", czar._id, czar.name, next)) changed = true;
                         } else if (voters.length) {
                             state.votes = {};
-                            state.votingSince = now;
+                            state.votingSince = netNow();
                             changed = true;
                         } else if (this.applyGameLogic(state, "choose-winner", czar._id, czar.name, pickRandom(answered.map(p => p._id)))) {
                             changed = true; // nobody to vote: a random pick
@@ -1035,7 +1110,7 @@
         // Milliseconds left to vote: counted here from when this device saw voting start, and never more than
         // the host last saved (voteClock, counted from when this device saw that).
         voteTimeLeft(state) {
-            let left = this.voteSeconds(state) * 1000 - ageOf(state.votingSince, 'vote');
+            let left = this.voteSeconds(state) * 1000 - stateAge(state.votingSince, 'vote');
             const c = state.voteClock;
             if (c && c.since === state.votingSince && Number.isFinite(c.left)) left = Math.min(left, c.left - ageOf(`${c.since}|${c.left}`, 'voteLeft'));
             return left;
@@ -1112,7 +1187,7 @@
                 // Protect against stomping: If a player recently performed an action, 
                 // wait for it to propagate before the Host logic runs and potentially overwrites it.
                 const lastAction = this.gameState.lastAction;
-                if (lastAction && lastAction.userId !== localUid && ageOf(lastAction.timestamp) < 1500) {
+                if (lastAction && lastAction.userId !== localUid && stateAge(lastAction.timestamp) < 1500) {
                     // Skip this tick to let player state settle
                     this.updateUI();
                     return;
@@ -1181,7 +1256,7 @@
             if (this.gameState.currentHostUid !== scene.localUser.uid) {
                 this.log(`Taking over as host from ${this.gameState.currentHostUid || 'nobody'}.`);
                 patch.currentHostUid = scene.localUser.uid;
-                patch.hostSince = Date.now();
+                patch.hostSince = netNow();
                 patch.hostOpen = false;
                 changed = true;
             }
@@ -1202,14 +1277,14 @@
                 // Update connected status in state
                 if (p.connected !== isConnected) {
                     p.connected = isConnected;
-                    if (!isConnected) p.disconnectTime = now;
+                    if (!isConnected) p.disconnectTime = netNow();
                     else p.disconnectTime = 0;
                     changed = true;
                 }
 
                 // Disconnect Kick
                 if (!isConnected && p.disconnectTime > 0) {
-                    if (ageOf(p.disconnectTime) > DISCONNECT_TIMEOUT_SECONDS * 1000) {
+                    if (stateAge(p.disconnectTime) > DISCONNECT_TIMEOUT_SECONDS * 1000) {
                         this.log(`Kicking ${p.name} for disconnect.`);
                         const wasInitiallyConnected = this.playersInitiallyLoaded.hasOwnProperty(uid) && this.playersInitiallyLoaded[uid];
                         this.applyGameLogic(this.gameState, "leave-game", uid, p.name, { playSound: wasInitiallyConnected });
@@ -1219,7 +1294,7 @@
 
                 // Inactivity Kick (Only if game started)
                 if (this.gameState.isStarted && p.inactivityKickTime > 0) {
-                    if (ageOf(p.inactivityKickTime) > timeoutOf(p) * 1000) {
+                    if (kickAge(p.inactivityKickTime, timeoutOf(p)) > timeoutOf(p) * 1000) {
                         this.log(`Kicking ${p.name} for inactivity.`);
                         this.applyGameLogic(this.gameState, "leave-game", uid, p.name, { playSound: true });
                         changed = true;
@@ -1229,7 +1304,7 @@
 
             // 3. Auto-start next round after winner chosen
             if (this.gameState.winner && this.gameState.winnerTime) {
-                if (ageOf(this.gameState.winnerTime) > 5000) {
+                if (stateAge(this.gameState.winnerTime) > 5000) {
                     this.log("Auto-starting next round...");
                     this.applyGameLogic(this.gameState, "start-game", scene.localUser.uid, scene.localUser.name, {});
                     changed = true;
@@ -1422,7 +1497,7 @@
                 case "claim-host":
                     if (state.currentHostUid === userId) break;
                     if (this.claimBlockReason(state, userId)) return null; // no longer allowed in this state
-                    state.hostSince = Date.now();
+                    state.hostSince = netNow();
                     state.currentHostUid = userId;
                     state.hostOpen = false;
                     break;
@@ -1516,7 +1591,7 @@
 
                         // Clean up stale leftPlayers (older than 10 minutes)
                         if (state.leftPlayers) {
-                            const tenMinutesAgo = Date.now() - 600000;
+                            const tenMinutesAgo = netNow() - 600000;
                             Object.keys(state.leftPlayers).forEach(uid => {
                                 if (state.leftPlayers[uid].timestamp < tenMinutesAgo) {
                                     delete state.leftPlayers[uid];
@@ -1566,7 +1641,7 @@
                         if (!state.leftPlayers) state.leftPlayers = {};
                         state.leftPlayers[userId] = {
                             position: p.position,
-                            timestamp: Date.now()
+                            timestamp: netNow()
                         };
 
                         const wasCzar = state.czar === userId;
@@ -1679,7 +1754,7 @@
                         if (winnerPlayer) {
                             winnerPlayer.trophies++;
                             state.winner = { ...winnerPlayer }; // Copy for display
-                            state.winnerTime = Date.now();
+                            state.winnerTime = netNow();
                              
                             // Czar acted, clear timer
                             if (player) clearKickTimer(player);
@@ -1712,7 +1787,7 @@
                     break;
             }
 
-            state.lastAction = { action, userId, data, timestamp: Date.now() };
+            state.lastAction = { action, userId, data, timestamp: netNow() };
             return state;
         }
         
@@ -2929,11 +3004,11 @@
                 let icon = "⏱️";
 
                 if (kickTime > 0) {
-                    secondsLeft = Math.max(0, Math.floor((timeoutOf(playerAtPos) * 1000 - ageOf(kickTime)) / 1000));
+                    secondsLeft = Math.max(0, Math.floor((timeoutOf(playerAtPos) * 1000 - kickAge(kickTime, timeoutOf(playerAtPos))) / 1000));
                 }
 
                 if (discTime > 0 && !playerAtPos.connected) { // Only show disconnect timer if actually disconnected
-                    const discSeconds = Math.max(0, Math.floor((DISCONNECT_TIMEOUT_SECONDS * 1000 - ageOf(discTime)) / 1000));
+                    const discSeconds = Math.max(0, Math.floor((DISCONNECT_TIMEOUT_SECONDS * 1000 - stateAge(discTime)) / 1000));
                     if (discSeconds < secondsLeft) {
                         secondsLeft = discSeconds;
                         icon = "📡";
