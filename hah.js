@@ -2800,7 +2800,9 @@
                 this._voteIdx = Math.max(0, Math.min(responses.length - 1, this._voteIdx || 0));
                 if (voting) {
                     const votes = this.gameState.votes || {};
-                    const cast = voters.filter(v => votes[v]).length;
+                    // Counted like the tally: a vote for an answer still in play, and not for your own.
+                    const live = responses.map(p => p._id);
+                    const cast = voters.filter(v => live.includes(votes[v]) && votes[v] !== v).length;
                     const left = Math.max(0, Math.ceil(this.voteSeconds(this.gameState) - ageOf(this.gameState.votingSince, 'vote') / 1000));
                     this.ui.winnerLabel.text = `VOTE! ${cast}/${voters.length}  ${left}s`;
                     this.ui.winnerLabel.SetStyles({ display: 'flex' });
