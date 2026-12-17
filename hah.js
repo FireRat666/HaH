@@ -631,6 +631,12 @@
                 this.playersInitiallyLoaded = {}; // Clear if state is reset
             } else {
                 if (newState.hostSince) ageOf(newState.hostSince, `host:${newState.currentHostUid}`); // start its age on this device's clock (see hostChangeAge)
+                // Voting time is counted from when this device first saw it (see voteTimeLeft), also while culled.
+                if (newState.votingSince) {
+                    ageOf(newState.votingSince, 'vote');
+                    const c = newState.voteClock;
+                    if (c && c.since === newState.votingSince) ageOf(`${c.since}|${c.left}`, 'voteLeft');
+                }
                 // Check for sound to play
                 const oldSound = this.gameState ? this.gameState.lastSound : null;
                 if (newState.lastSound && (!oldSound || newState.lastSound.ts !== oldSound.ts)) {
@@ -951,8 +957,17 @@
                 const voters = this.votersOf(state);
                 const pickRandom = ids => ids[Math.floor(Math.random() * ids.length)];
                 if (answered.length && answered.length === responders.length && !state.votingSince) {
-                    // Reading: show each answer in turn (everyone sees the one the Czar shows).
-                    const idx = Math.min(state.currentPreviewResponse || 0, answered.length - 1);
+                    // Reading: show each answer in turn (everyone sees the one the Czar shows). Answers are followed
+                    // by who gave them and with which cards, so a change in the list (a seat taken over) neither skips
+                    // nor repeats one: the one being read stays until it is done, then the next one not yet read.
+                    const read = Array.isArray(state.previewRead) ? state.previewRead : [];
+                    const keyOf = p => `${p._id}:${(p.selected || []).map(c => c && c._id).join(',')}`;
+                    const idx = this.previewIndex(state, answered);
+                    if (idx !== (state.currentPreviewResponse || 0) || state.previewId !== answered[idx]._id) {
+                        state.currentPreviewResponse = idx;
+                        state.previewId = answered[idx]._id;
+                        changed = true;
+                    }
                     const text = [state.currentBlackCard, ...(answered[idx].selected || [])].map(c => (c && c.text) || '').join(' ');
                     const words = text.split(/\s+/).filter(Boolean).length;
                     const readMs = Math.min(AI_READ_SECONDS_MAX, AI_READ_SECONDS + AI_READ_SECONDS_PER_WORD * words) * 1000;
@@ -960,8 +975,11 @@
                     // never carries over to another answer.
                     const answerKey = `${answered[idx]._id}:${(answered[idx].selected || []).map(c => c && c._id).join(',')}`;
                     if (due(`${czar._id}:read:${answerKey}`, readMs, readMs)) {
-                        if (idx < answered.length - 1) {
-                            if (this.applyGameLogic(state, "preview-response", czar._id, czar.name, idx + 1)) changed = true;
+                        state.previewRead = [...read.filter(k => k !== answerKey), answerKey];
+                        changed = true;
+                        const next = answered.findIndex(p => !state.previewRead.includes(keyOf(p)));
+                        if (next >= 0) {
+                            if (this.applyGameLogic(state, "preview-response", czar._id, czar.name, next)) changed = true;
                         } else if (voters.length) {
                             state.votes = {};
                             state.votingSince = now;
@@ -974,12 +992,22 @@
                     const ids = answered.map(p => p._id);
                     const votes = state.votes || {};
                     const valid = voters.filter(v => ids.includes(votes[v]) && votes[v] !== v);
-                    if (valid.length === voters.length || ageOf(state.votingSince, 'vote') >= this.voteSeconds(state) * 1000) {
+                    if (valid.length === voters.length || this.voteTimeLeft(state) <= 0) {
                         const counts = {};
                         for (const v of valid) counts[votes[v]] = (counts[votes[v]] || 0) + 1;
                         const top = Math.max(0, ...Object.values(counts));
                         const winnerId = pickRandom(top ? ids.filter(id => counts[id] === top) : ids);
                         if (this.applyGameLogic(state, "choose-winner", czar._id, czar.name, winnerId)) changed = true;
+                    } else {
+                        // Save the time left now and then, so everyone (also someone who arrives or reloads, or a
+                        // new host) counts down to the same end.
+                        const c = state.voteClock;
+                        if (!c || c.since !== state.votingSince || ageOf(`${c.since}|${c.left}`, 'voteLeft') >= 5000) {
+                            const left = Math.max(0, Math.round(this.voteTimeLeft(state)));
+                            state.voteClock = { since: state.votingSince, left };
+                            ageOf(`${state.votingSince}|${left}`, 'voteLeft');
+                            changed = true;
+                        }
                     }
                 }
             }
@@ -998,6 +1026,20 @@
             return Object.keys(state.players || {}).filter(uid => uid !== state.czar && !isAIId(uid));
         }
         // True while the people at the table vote for the winner of an AI Czar's round.
+        // Which answer is being read: the one named by previewId if it is still in play, else the saved index.
+        previewIndex(state, answered = this.answersOf(state)) {
+            if (!answered.length) return 0;
+            const byId = state.previewId ? answered.findIndex(p => p._id === state.previewId) : -1;
+            return byId >= 0 ? byId : Math.max(0, Math.min(answered.length - 1, state.currentPreviewResponse || 0));
+        }
+        // Milliseconds left to vote: counted here from when this device saw voting start, and never more than
+        // the host last saved (voteClock, counted from when this device saw that).
+        voteTimeLeft(state) {
+            let left = this.voteSeconds(state) * 1000 - ageOf(state.votingSince, 'vote');
+            const c = state.voteClock;
+            if (c && c.since === state.votingSince && Number.isFinite(c.left)) left = Math.min(left, c.left - ageOf(`${c.since}|${c.left}`, 'voteLeft'));
+            return left;
+        }
         isVoting(state = this.gameState) {
             return !!(state && state.isStarted && !state.winner && state.votingSince && isAIId(state.czar));
         }
@@ -1240,8 +1282,11 @@
             state.winnerTime = 0; // Reset winner time
             state.seatTakeovers = {};
             state.currentPreviewResponse = 0;
+            state.previewId = null;
+            state.previewRead = [];
             state.votes = {};
             state.votingSince = 0;
+            state.voteClock = null;
             state.round++;
 
             // Clear inactivity timers
@@ -1383,8 +1428,9 @@
                     break;
 
                 case "set-host-open":
-                    // Only the host can open (give up) or close the host role.
-                    if (userId === state.currentHostUid) state.hostOpen = !!(data && data.open);
+                    // Only the host can open (give up) or close the host role; anyone else's request is refused.
+                    if (userId !== state.currentHostUid) return null;
+                    state.hostOpen = !!(data && data.open);
                     break;
 
                 case "update-decks":
@@ -1614,6 +1660,7 @@
                 case "preview-response":
                     if (state.czar === userId) {
                         state.currentPreviewResponse = data;
+                        state.previewId = (this.answersOf(state)[data] || {})._id || null;
                         this.triggerSound(state, "card");
                     }
                     break;
@@ -1886,6 +1933,8 @@
                         success = true;
                     } catch (err) {
                         console.warn("[HAH Banter] Card submission threw:", err);
+                        // The key wasn't written, so the host has nothing to move in: retry directly, without waiting for it.
+                        if (this._pendingSubmission && this._pendingSubmission.roundKey === roundKey) this._pendingSubmission.viaKey = false;
                     } finally {
                         this._isSubmitting = false;
                     }
@@ -2803,11 +2852,11 @@
                     // Counted like the tally: a vote for an answer still in play, and not for your own.
                     const live = responses.map(p => p._id);
                     const cast = voters.filter(v => live.includes(votes[v]) && votes[v] !== v).length;
-                    const left = Math.max(0, Math.ceil(this.voteSeconds(this.gameState) - ageOf(this.gameState.votingSince, 'vote') / 1000));
+                    const left = Math.max(0, Math.ceil(this.voteTimeLeft(this.gameState) / 1000));
                     this.ui.winnerLabel.text = `VOTE! ${cast}/${voters.length}  ${left}s`;
                     this.ui.winnerLabel.SetStyles({ display: 'flex' });
                 } else if (aiCzar) {
-                    this.ui.winnerLabel.text = `READING ${Math.min(responses.length, (this.gameState.currentPreviewResponse || 0) + 1)}/${responses.length}`;
+                    this.ui.winnerLabel.text = `READING ${this.previewIndex(this.gameState, responses) + 1}/${responses.length}`;
                     this.ui.winnerLabel.SetStyles({ display: 'flex' });
                 } else {
                     this.ui.winnerLabel.SetStyles({ display: 'none' });
@@ -2815,7 +2864,7 @@
                 this.ui.czarResponsesRow.SetStyles({ display: 'flex' });
                 this.ui.czarControlsRow.SetStyles({ display: isCzar || isVoter ? 'flex' : 'none' });
 
-                const currentIdx = isVoter ? this._voteIdx : (this.gameState.currentPreviewResponse || 0);
+                const currentIdx = isVoter ? this._voteIdx : this.previewIndex(this.gameState, responses);
                 const activeResponse = responses[currentIdx];
 
                 if (isVoter) {
