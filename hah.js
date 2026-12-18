@@ -164,13 +164,13 @@
     // answers the game falls back to the device's clock. One check is shared by every FireRat game on the page.
     const NET_TIME = (() => {
         const w = typeof window !== 'undefined' ? window : {};
-        if (w.__firerNetTime3) return w.__firerNetTime3;
+        if (w.__firerNetTime4) return w.__firerNetTime4;
         const mono = () => (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
         const clock = { synced: false, source: 'device', base: null, offset: 0, mono };
         const listeners = new Set();
         clock.onChange = fn => { listeners.add(fn); };
         const changed = () => { for (const fn of listeners) { try { fn(); } catch (e) { console.error(e); } } };
-        w.__firerNetTime3 = clock;
+        w.__firerNetTime4 = clock;
         clock.now = () => clock.synced && clock.base ? clock.base.net + (mono() - clock.base.mono) : Date.now();
         // Asks one source; returns the internet time at the steady-clock moment the answer arrived (half the
         // round trip after the server read its clock).
@@ -215,22 +215,28 @@
             return false;
         };
         let checking = true; // one lookup at a time, the first one included
-        let failures = 0, nextTry = 0;
-        const failed = () => { failures++; nextTry = mono() + Math.min(600000, 60000 * 2 ** (failures - 1)); };
-        clock.ready = calibrate().then(ok => { checking = false; if (!ok) failed(); changed(); return ok; });
-        setInterval(async () => {
-            if (checking) return;
-            if (clock.synced) {
-                const drift = Date.now() - (clock.base.wall + (mono() - clock.base.mono));
-                if (Math.abs(drift) < 2000) return;
-            } else if (mono() < nextTry) return;
+        let failures = 0;
+        const lookup = async () => {
             checking = true;
             const was = clock.synced;
-            try {
-                if (await calibrate()) failures = 0;
-                else { clock.synced = false; failed(); } // the old answer is dropped only now
-            } finally { checking = false; }
+            let ok = false;
+            try { ok = await calibrate(); } finally { checking = false; }
+            if (ok) failures = 0;
+            else {
+                clock.synced = false; // the old answer (if any) is dropped only now
+                // Asked again after 1, 2, 4... minutes, at most every 10, by a timer of its own.
+                failures++;
+                setTimeout(() => { if (!checking && !clock.synced) lookup(); }, Math.min(600000, 60000 * 2 ** (failures - 1)));
+            }
             if (was || clock.synced) changed();
+            return ok;
+        };
+        clock.ready = lookup().then(ok => { if (!ok) changed(); return ok; });
+        // While it has the time, every minute: has the device's clock drifted from the steady clock?
+        setInterval(() => {
+            if (checking || !clock.synced) return;
+            const drift = Date.now() - (clock.base.wall + (mono() - clock.base.mono));
+            if (Math.abs(drift) >= 2000) lookup();
         }, 60000);
         return clock;
     })();
@@ -256,13 +262,25 @@
         const t = obj ? obj[key] : 0;
         return NET_TIME.synced && typeof t === 'number' && t > 0 && obj[key + 'Net'] === t;
     }
+    // The last internet-time age read for each timer, and when (steady clock): if internet time is lost, the
+    // timer carries on from that age instead of from when this device first saw it.
+    const lastNetAge = new Map();
+    function netAge(k, age) {
+        lastNetAge.set(k, { age, at: steadyNow() });
+        if (lastNetAge.size > 200) lastNetAge.delete(lastNetAge.keys().next().value);
+        return age;
+    }
+    function keptAge(k, local) {
+        const n = lastNetAge.get(k);
+        return n ? n.age + (steadyNow() - n.at) : local;
+    }
     // Age of a time saved in the game state (a turn's start, a disconnect, the host's start): by internet time
     // when it was saved as one and this device has it, so every player and a new host agree; otherwise from
     // when this device first saw it (ageOf).
     function savedAge(obj, key, event = '') {
         const t = obj ? obj[key] : 0;
-        const local = ageOf(t, event); // always started, so losing internet time later carries on from here
-        return netSaved(obj, key) ? Math.max(0, netNow() - t) : local;
+        const local = ageOf(t, event); // always started: a timer never read by internet time counts from here
+        return netSaved(obj, key) ? netAge(`${event}|${t}`, Math.max(0, netNow() - t)) : keptAge(`${event}|${t}`, local);
     }
 
     // --- Inactivity timers ---
@@ -279,8 +297,9 @@
     // started timeout seconds before that; without internet time, from when this device first saw it.
     function kickAge(p) {
         const kickTime = p.inactivityKickTime;
-        const local = ageOf(kickTime); // always started, so losing internet time later carries on from here
-        return netSaved(p, 'inactivityKickTime') ? Math.max(0, netNow() - (kickTime - timeoutOf(p) * 1000)) : local;
+        const local = ageOf(kickTime); // always started: a timer never read by internet time counts from here
+        const k = `kick|${kickTime}`;
+        return netSaved(p, 'inactivityKickTime') ? netAge(k, Math.max(0, netNow() - (kickTime - timeoutOf(p) * 1000))) : keptAge(k, local);
     }
     function clearKickTimer(p) {
         p.inactivityKickTime = 0;
@@ -751,6 +770,7 @@
                 this.playersInitiallyLoaded = {}; // Clear if state is reset
             } else {
                 if (newState.hostSince) ageOf(newState.hostSince, `host:${newState.currentHostUid}`); // start its age on this device's clock (see hostChangeAge)
+                for (const [uid, lp] of Object.entries(newState.leftPlayers || {})) if (lp) savedAge(lp, 'timestamp', `left:${uid}`); // remembered seats too
                 // Voting time is counted from when this device first saw it (see voteTimeLeft), also while culled.
                 if (newState.votingSince) {
                     ageOf(newState.votingSince, 'vote');
@@ -1041,7 +1061,7 @@
             if (!this._aiDue) this._aiDue = {};
             if (!state.isStarted || state.winner || !state.currentBlackCard) return false;
             const round = this.roundKey(state);
-            const now = Date.now();
+            const now = steadyNow(); // (local delays only)
             // Each AI step happens a random few seconds after it first becomes possible.
             const due = (step, min, max) => {
                 const k = `${round}|${step}`;
@@ -1115,9 +1135,14 @@
                     }
                 } else if (answered.length && state.votingSince) {
                     const ids = answered.map(p => p._id);
-                    const votes = state.votes || {};
+                    // The votes this host had seen while voting was open: once the time is up, a vote that only
+                    // shows up later isn't counted (a new host, without that record, counts the saved votes).
+                    const open = this.voteTimeLeft(state) > 0;
+                    const vkey = `${round}|${state.votingSince}`;
+                    if (open) this._openVotes = { key: vkey, votes: { ...(state.votes || {}) } };
+                    const votes = !open && this._openVotes && this._openVotes.key === vkey ? this._openVotes.votes : (state.votes || {});
                     const valid = voters.filter(v => ids.includes(votes[v]) && votes[v] !== v);
-                    if (valid.length === voters.length || this.voteTimeLeft(state) <= 0) {
+                    if (valid.length === voters.length || !open) {
                         const counts = {};
                         for (const v of valid) counts[votes[v]] = (counts[votes[v]] || 0) + 1;
                         const top = Math.max(0, ...Object.values(counts));
@@ -1707,6 +1732,7 @@
                             position: p.position,
                             ...netField('timestamp')
                         };
+                        savedAge(state.leftPlayers[userId], 'timestamp', `left:${userId}`); // its age starts now here too
 
                         const wasCzar = state.czar === userId;
                         delete players[userId];

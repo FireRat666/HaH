@@ -314,24 +314,35 @@
   </div>
   <script>
     document.querySelectorAll('.fire-year').forEach(el => { el.textContent = new Date().getFullYear(); });
+    // Shows `text` on `el` for a moment, then its own text again (kept from when the page loaded, so quick
+    // repeated clicks can't leave "Copied" behind).
+    function flash(el, text, ms) {
+      if (!el) return;
+      if (el._origText === undefined) el._origText = el.textContent;
+      clearTimeout(el._flashTimer);
+      el.textContent = text;
+      el._flashTimer = setTimeout(() => { el.textContent = el._origText; }, ms);
+    }
     document.querySelectorAll('.fire-page [data-copy]').forEach(btn => {
+      const label = btn.querySelector('.copy-label');
+      if (label) label._origText = label.textContent;
       btn.addEventListener('click', async () => {
-        const label = btn.querySelector('.copy-label');
         try {
           await navigator.clipboard.writeText(btn.dataset.copy);
-          if (label) { const old = label.textContent; label.textContent = 'Copied'; setTimeout(() => { label.textContent = old; }, 1500); }
+          flash(label, 'Copied', 1500);
         } catch (e) {
-          if (label) { const old = label.textContent; label.textContent = 'Select it'; setTimeout(() => { label.textContent = old; }, 1500); }
+          flash(label, 'Select it', 1500);
         }
       });
     });
     document.querySelectorAll('.fire-page pre:not(.diagram)').forEach(pre => {
+      const header = pre.previousElementSibling && pre.previousElementSibling.classList.contains('code-header') ? pre.previousElementSibling : null;
+      if (header) header._origText = header.textContent;
       pre.addEventListener('click', async () => {
-        const header = pre.previousElementSibling;
         try {
           await navigator.clipboard.writeText(pre.innerText);
-          if (header && header.classList.contains('code-header')) { const t = header.textContent; header.textContent = 'Copied!'; setTimeout(() => { header.textContent = t; }, 2000); }
-        } catch (e) { console.error('Copy failed', e); }
+          flash(header, 'Copied!', 2000);
+        } catch (e) { console.error('Copy failed', e); flash(header, 'Select it', 2000); }
       });
     });
   </script>
